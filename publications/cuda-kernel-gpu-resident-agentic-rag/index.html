@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What I Learned Building a CUDA Kernel So My Agent Would Stop Commuting Between GPU and CPU — Brian Costa | Foundry Advisors</title>
+<meta name="description" content="What building a GPU-resident retrieval pipeline taught me about PCIe transfers, memory coalescing, CUDA kernels, and agentic AI architecture.">
+<meta name="robots" content="index,follow,max-image-preview:large">
+<link rel="canonical" href="https://foundry-advisors.com/publications/cuda-kernel-gpu-resident-agentic-rag/">
+<meta property="og:type" content="article"><meta property="og:site_name" content="Foundry Advisors">
+<meta property="og:title" content="What I Learned Building a CUDA Kernel So My Agent Would Stop Commuting Between GPU and CPU — Brian Costa"><meta property="og:description" content="What building a GPU-resident retrieval pipeline taught me about PCIe transfers, memory coalescing, CUDA kernels, and agentic AI architecture."><meta property="og:url" content="https://foundry-advisors.com/publications/cuda-kernel-gpu-resident-agentic-rag/"><meta property="og:image" content="https://foundry-advisors.com/publications/cuda-kernel-gpu-resident-agentic-rag/images/cover.webp">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="What I Learned Building a CUDA Kernel So My Agent Would Stop Commuting Between GPU and CPU — Brian Costa"><meta name="twitter:description" content="What building a GPU-resident retrieval pipeline taught me about PCIe transfers, memory coalescing, CUDA kernels, and agentic AI architecture."><meta name="twitter:image" content="https://foundry-advisors.com/publications/cuda-kernel-gpu-resident-agentic-rag/images/cover.webp">
+<link rel="icon" href="/assets/fa-logo.png" type="image/png"><link rel="stylesheet" href="/publications/publications.css">
+<meta name="author" content="Brian Costa">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "What I Learned Building a CUDA Kernel So My Agent Would Stop Commuting Between GPU and CPU", "description": "What building a GPU-resident retrieval pipeline taught me about PCIe transfers, memory coalescing, CUDA kernels, and agentic AI architecture.", "author": {"@type": "Person", "name": "Brian Costa", "url": "https://foundry-advisors.com/#experience"}, "publisher": {"@type": "Organization", "name": "Foundry Advisors", "url": "https://foundry-advisors.com/"}, "mainEntityOfPage": "https://foundry-advisors.com/publications/cuda-kernel-gpu-resident-agentic-rag/", "url": "https://foundry-advisors.com/publications/cuda-kernel-gpu-resident-agentic-rag/", "image": "https://foundry-advisors.com/publications/cuda-kernel-gpu-resident-agentic-rag/images/cover.webp", "datePublished": "2026-08-03", "dateModified": "2026-12-19", "articleSection": "AI & software architecture", "isBasedOn": "https://medium.com/@costab06/what-i-learned-building-a-cuda-kernel-so-my-agent-would-stop-commuting-between-gpu-and-cpu-59ca68cd2ff0"}</script>
+</head><body><header><div class="wrap"><nav aria-label="Main navigation"><a class="brand" href="/"><img class="mark" src="/assets/fa-logo.png" alt="" width="52" height="52"> FOUNDRY ADVISORS</a><div class="links"><a href="/#services">Services</a><a href="/#experience">Experience</a><a href="/#research">Research</a><a href="/publications/" aria-current="page">Publications</a><a href="/#contact">Contact</a></div></nav></div></header><main><article><div class="reading article-head"><a class="back" href="/publications/">← All publications</a><p class="eyebrow">AI &amp; software architecture</p><h1>What I Learned Building a CUDA Kernel So My Agent Would Stop Commuting Between GPU and CPU</h1><p class="subtitle">What building a GPU-resident retrieval pipeline taught me about PCIe transfers, memory coalescing, CUDA kernels, and agentic AI architecture.</p><p class="byline">By Brian Costa · Originally published <time datetime="2026-08-03">August 3, 2026</time></p></div><div class="reading article-body"><img class="hero-image" src="images/cover.webp" alt="What I Learned Building a CUDA Kernel So My Agent Would Stop Commuting Between GPU and CPU">
+<h2 id="1-the-bus-problem">1. The Bus Problem</h2>
+<p>The number that stopped me: a 4-hop agent question was losing 744 ms per run to PCIe transfers alone — before a single token was generated, before any retrieval logic ran, before the LLM had even seen the query. Just the data moving back and forth across a bus.</p>
+<p>The fix is dead simple in concept: never let the retrieval data leave the GPU. But getting there has a few sharp corners, and one of them cost me 13× in performance before I understood what I was doing wrong.</p>
+<hr>
+<h2 id="2-background">2. Background</h2>
+<p>I started coding in CUDA in 2010 using the original "Programming Massively Parallel Processors" book. I worked for a very large custodian bank at the time and the problem my team was solving was to increase how often VaR for large sets of portfolios was calculated. Like most, we started architecturally by viewing the GPU as a separate coprocessor, used for offloading the matrix math from the CPU. After all, that's what it is good for.</p>
+<p>I was naive and I had no real understanding of how to properly architect a solution using the capabilities of a GPU. I knew Amdahl's law — that the serial fraction of a program sets a hard ceiling on how much parallelism can help — but knowing it in the abstract didn't change my instinct about where data should live. I was still thinking of the GPU as a destination you ship data to and retrieve results from, rather than a place where the data should simply stay.</p>
+<p>16 years later, the GPU is no longer a coprocessor you offload to. For agentic AI, it has to be the host. The data lives there; everything else comes to it.</p>
+<p>This project started with Anubhab Banerjee's excellent article on <a href="https://towardsdatascience.com/gpu-resident-top-k-for-agentic-rag-i-built-a-cuda-kernel-so-my-retrieval-step-would-stop-bouncing-off-the-gpu/">GPU-resident top-K for agentic RAG</a>. He identified the problem and the approach clearly. What I've written here is what happened when I tried to build it myself — the wrong turns, the benchmark that humbled me, and what I actually learned.</p>
+<hr>
+<h2 id="3-what-makes-rag-agentic">3. What Makes RAG "Agentic"</h2>
+<h3 id="one-shot-vs-agentic-rag">One-shot vs agentic RAG</h3>
+<p>In one-shot RAG, the pipeline is a straight line: embed the question, retrieve relevant passages, generate an answer. One retrieval call, one LLM call, done.</p>
+<p>Agentic RAG is different. The model decides <em>when</em> to retrieve and <em>what</em> to ask for. A question like "What do CUDA and Python have in common?" might trigger two or three separate retrieve() calls — one for CUDA's history, one for Python's origins — before the model synthesises an answer.</p>
+<pre><code>User Question
+     ↓
+  [LLM] — calls retrieve("CUDA history") ──→ [Retrieval]
+     ↓                                              ↓
+  [LLM] — calls retrieve("Python origins") ──→ [Retrieval]
+     ↓
+  Final Answer</code></pre>
+<h3 id="why-loops-change-the-cost-model">Why loops change the cost model</h3>
+<p>In one-shot RAG, a single slow retrieval is annoying but survivable. In an agentic loop, that same cost hits every hop, every question. What was a one-off tax becomes a recurring charge.</p>
+<hr>
+<h2 id="4-diagnosing-the-problem">4. Diagnosing the Problem</h2>
+<h3 id="the-traditional-pipeline-step-by-step">The traditional pipeline, step by step</h3>
+<p>Here is what actually happens in a standard agentic RAG setup when the model calls <code>retrieve()</code>:</p>
+<ol type="1">
+<li>The LLM generates a <code>tool_use</code> block — on GPU</li>
+<li>Python receives it, embeds the query string — on GPU</li>
+<li>Python calls <code>faiss.search()</code> or <code>numpy</code> matmul — <strong>CPU</strong>, data crosses PCIe</li>
+<li>Top-K results come back — cross PCIe again</li>
+<li>Python formats the result and passes it back into the next LLM call — GPU</li>
+</ol>
+<p>Steps 3 and 4 are the problem. Not because CPU search is slow (it is), but because the data has to travel across the bus to get there and back.</p>
+<h3 id="measuring-the-tax">Measuring the tax</h3>
+<p>The RTX 4060 connects over PCIe 4.0 ×16, giving roughly 32 GB/s of bidirectional bandwidth. The corpus — 500,000 vectors at 1,536 dimensions each — occupies 3 GB. Your hardware will differ, but the shape of the problem won't.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable data table"><table>
+<thead>
+<tr class="header">
+<th>Component</th>
+<th>Time</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>PCIe transfer (3 GB corpus to CPU)</td>
+<td>~93 ms</td>
+</tr>
+<tr class="even">
+<td>numpy <code>argpartition</code> search</td>
+<td>~78 ms</td>
+</tr>
+<tr class="odd">
+<td>PCIe transfer (results back to GPU)</td>
+<td>~93 ms</td>
+</tr>
+<tr class="even">
+<td><strong>Total per hop</strong></td>
+<td><strong>~264 ms</strong></td>
+</tr>
+<tr class="odd">
+<td>GPU embed + LLM work</td>
+<td>~15 ms</td>
+</tr>
+</tbody>
+</table>
+</div><p>The PCIe transfers alone are 186 ms per hop — 17× the GPU work. With numpy search included, the full retrieval cost is ~264 ms per hop. In a 4-hop agent: 744 ms of pure bus latency, ~1,040 ms of total retrieval time, before a single token is generated.</p>
+<hr>
+<h2 id="5-the-solution-keep-everything-on-the-gpu">5. The Solution: Keep Everything on the GPU</h2>
+<h3 id="the-obvious-approach">The obvious approach</h3>
+<p>500,000 × 1,536 × 4 bytes = 3 GB. The RTX 4060 has 8 GB of VRAM. The corpus fits.</p>
+<p>Load it once at startup. Normalise it on the GPU. Never move it again. Every retrieval call becomes: query embedding (already on GPU) → CUDA kernel → top-K indices (a CUDA tensor) → no PCIe. The only question was: could I make this work?</p>
+<h3 id="gpucorpus">GPUCorpus</h3>
+<p><code>GPUCorpus</code> is a thin wrapper that holds the <code>[N, D]</code> embedding matrix permanently in VRAM. On load it L2-normalises the vectors (so cosine similarity becomes a dot product) and calls <code>.contiguous()</code> to guarantee the memory layout the kernel expects.</p>
+<pre class="python"><code>corpus = GPUCorpus("cuda")
+corpus.load(embeddings_tensor, document_texts)
+# → GPUCorpus(N=500,000, D=1536, vram=3072.0 MB)</code></pre>
+<p>The one rule: <code>.cpu()</code> is never called on the embedding tensor after this point. This is the key that prevents the unnecessary bus transfers.</p>
+<h3 id="gpuretriever">GPURetriever</h3>
+<p><code>GPURetriever</code> wraps the CUDA extension and exposes a single method:</p>
+<pre class="python"><code>scores, indices, texts = retriever.search(query_emb, k=8)
+# scores:  [1, 8] float32 CUDA tensor
+# indices: [1, 8] int32   CUDA tensor
+# texts:   8 Python strings — the one intentional PCIe crossing</code></pre>
+<p>The only data that crosses PCIe is the K text strings for the prompt. That's O(K) string bytes — negligible and unavoidable. You need the text to build the prompt.</p>
+<hr>
+<h2 id="6-writing-the-cuda-kernel">6. Writing the CUDA Kernel</h2>
+<h3 id="first-attempt-failed-miserably--and-why-it-was-13-too-slow">First attempt failed miserably — and why it was 13× too slow</h3>
+<p>Just as in 2010, I was still thinking like a CPU programmer — locked into procedural <strong>von Neumann thinking</strong>, the classic fetch-compute-store model where data crosses a shared bus one step at a time. My naive first attempt failed miserably. Each of 256 threads streamed through a strided subset of corpus rows and maintained a local min-heap:</p>
+<pre class="cuda"><code>// First attempt: thread tid owns rows [tid, tid+256, tid+512, ...]
+for (int n = tid; n &lt; N; n += 256) {
+    float dot = 0.f;
+    for (int d = 0; d &lt; D; d++)
+        dot += corpus[n * D + d] * query[d];
+    heap_push(dot, n);
+}</code></pre>
+<p>Benchmark result: <strong>148 ms</strong>. Theory says the RTX 4060's 272 GB/s memory bandwidth should deliver this in ~11 ms. Something is very wrong. We seem to learn more from our failures than from our successes, and this was one of mine.</p>
+<h3 id="the-coalescing-problem">The coalescing problem</h3>
+<p>A GPU cache line is 128 bytes — 32 floats. The memory system delivers data in cache-line-sized chunks. For that to be efficient, the 32 threads of a warp should be reading 32 <em>consecutive</em> floats on each clock cycle.</p>
+<p>In the strided design, at any moment thread 0 is reading <code>corpus[n * 1536]</code>, thread 1 is reading <code>corpus[(n+1) * 1536]</code>, thread 2 is reading <code>corpus[(n+2) * 1536]</code> — each address 6,144 bytes from the last. The hardware has to fire 32 independent cache-line requests per step instead of 1.</p>
+<p>That is a 32× bandwidth waste. It explains almost exactly the 13× slowdown measured (the gap narrows because caches absorb some of it).</p>
+<p>This is the single most common CUDA performance mistake, and it is not immediately obvious where the performance hit is until you benchmark.</p>
+<h3 id="the-fix-warp-per-row-gemv-general-matrix-vector-multiplication">The fix: warp-per-row GEMV (General Matrix Vector Multiplication)</h3>
+<p>Instead of each thread owning many rows, each <strong>warp</strong> owns one row. All 32 lanes split the D=1,536 dimensions of that one row between them.</p>
+<pre class="cuda"><code>// Each warp owns row = blockIdx.x * 8 + warp_id
+// Lane l accesses columns [l, l+32, l+64, ...] of that row
+for (int f = lane; f &lt; D4; f += 32) {
+    float4 c = corpus4[row * D4 + f];   // 32 lanes → 32 consecutive float4s ✓
+    float4 q = q4[f];                   // shared memory ✓
+    dot += c.x*q.x + c.y*q.y + c.z*q.z + c.w*q.w;
+}
+// Warp-shuffle reduction: 5 steps, no __syncthreads needed
+for (int offset = 16; offset &gt; 0; offset &gt;&gt;= 1)
+    dot += __shfl_down_sync(0xffffffff, dot, offset);
+if (lane == 0)
+    scores[row] = dot;</code></pre>
+<p>At each step of the inner loop, all 32 lanes read 32 consecutive <code>float4</code> values from the same corpus row. One coalesced 512-byte transaction per step.</p>
+<p>Result: <strong>13.6 ms</strong> — a 10.9× improvement from fixing the memory access pattern alone.</p>
+<h3 id="the-top-k-pass-register-resident-min-heap">The top-K pass: register-resident min-heap</h3>
+<p>With all 500,000 scores now in a 2 MB GPU tensor, a separate kernel selects the top 16.</p>
+<p>Each of 256 threads walks the score array in strides of 256 (i.e., <code>scores[tid], scores[tid+256], scores[tid+512], ...</code>) — which is also coalesced, since at each step the whole warp reads 32 consecutive floats — and maintains a min-heap of K=16 candidates in registers.</p>
+<p>Why registers? 16 floats + 16 ints = 128 bytes per thread. No shared memory pressure, no L1 competition with the score reads.</p>
+<p>The heap trick that makes this fast: 99.997% of the 500,000 score comparisons are a single <code>score ≤ heap.min</code> check followed by a skip. Only K/N = 0.003% of inserts actually update the heap. The inner loop is nearly branch-free.</p>
+<pre class="cuda"><code>void heap_push(float* hs, int* hi, int&amp; sz, float s, int i) {
+    if (sz &lt; K) {
+        // fill phase: just append, heapify once when full
+        hs[sz] = s; hi[sz] = i; sz++;
+        if (sz == K) heapify(hs, hi, K);
+    } else if (s &gt; hs[0]) {
+        // replacement phase: evict minimum, sift new value down
+        hs[0] = s; hi[0] = i;
+        sift_down(hs, hi, K, 0);
+    }
+}</code></pre>
+<p>After all 256 threads finish, their heaps are written to shared memory (256 × 16 = 4,096 candidates), thread 0 merges them, and an insertion sort produces the final sorted top-16.</p>
+<hr>
+<h2 id="7-the-cublas-lesson---dont-reinvent-the-wheel">7. The cuBLAS Lesson - Don't reinvent the wheel</h2>
+<h3 id="benchmarking-honestly">Benchmarking honestly</h3>
+<p>After fixing the coalescing, I benchmarked against the obvious baseline. Had I actually created anything useful?</p>
+<pre class="python"><code>scores = torch.mm(query, corpus.t())          # cuBLAS SGEMV
+top_scores, top_idx = torch.topk(scores, K)   # PyTorch top-K</code></pre>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable data table"><table>
+<thead>
+<tr class="header">
+<th>Backend</th>
+<th>Time</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Custom CUDA kernel</td>
+<td>13.6 ms</td>
+</tr>
+<tr class="even">
+<td><code>torch.mm + torch.topk</code></td>
+<td>12.0 ms</td>
+</tr>
+</tbody>
+</table>
+</div><p>For single-query retrieval — not quite: the custom kernel is slower. Let me isolate why:</p>
+<pre class="python"><code>torch.mm alone:    11.92 ms   # 99.5% of the total cost
+torch.topk alone:   0.06 ms   # negligible</code></pre>
+<p>The GEMV is the entire bottleneck, and cuBLAS does it better.</p>
+<h3 id="what-that-means">What that means</h3>
+<p>cuBLAS represents decades of architecture-specific tuning: bank-conflict-free shared-memory tiling, asynchronous memory pipelines, hand-written PTX for specific GPU generations. Getting within 13% on a first-pass kernel is actually reasonable. Closing that gap fully would take months of work for marginal gain.</p>
+<p>The right conclusion is not "custom kernels are pointless." It is: <strong>use cuBLAS for what cuBLAS does; write custom code for what it cannot.</strong></p>
+<p><code>torch.topk</code> is fast but not fused. cuBLAS has no primitive for non-standard distance metrics. Neither handles streaming index updates. Those are the right targets for custom CUDA.</p>
+<h3 id="when-custom-cuda-is-the-answer">When custom CUDA <em>is</em> the answer</h3>
+<ul>
+<li><strong>Large Q batching:</strong> for Q=100 simultaneous queries, the intermediate <code>[100, 500K]</code> score tensor is 200 MB. A fused kernel avoids materialising it entirely.</li>
+<li><strong>Custom distance metrics:</strong> Hamming distance, L2 with INT8 quantisation, inner product with binary codes — cuBLAS cannot help here.</li>
+<li><strong>Live index updates:</strong> new embeddings arriving as documents are ingested.</li>
+</ul>
+<h3 id="when-it-isnt">When it isn't</h3>
+<ul>
+<li><strong>✗ Standard GEMV at Q=1:</strong> <code>torch.mm + torch.topk</code> is already optimal. Zero custom CUDA required, 12 ms, done.</li>
+</ul>
+<hr>
+<h2 id="8-results">8. Results</h2>
+<p>With the architecture decision made and the kernel lessons learned, here is the full picture. All numbers measured on RTX 4060, N=500K, D=1,536, K=16, single query (Q=1):</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable data table"><table>
+<thead>
+<tr class="header">
+<th>Backend</th>
+<th>Latency</th>
+<th>vs CPU baseline</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>torch.mm + torch.topk</code> (GPU)</td>
+<td>12.0 ms</td>
+<td>6.5×</td>
+</tr>
+<tr class="even">
+<td>Custom CUDA kernel (GPU)</td>
+<td>13.6 ms</td>
+<td>5.7×</td>
+</tr>
+<tr class="odd">
+<td>numpy <code>argpartition</code> (CPU)</td>
+<td>77.9 ms</td>
+<td>1×</td>
+</tr>
+<tr class="even">
+<td>Theoretical minimum (272 GB/s)</td>
+<td>~11.0 ms</td>
+<td>—</td>
+</tr>
+<tr class="odd">
+<td>PCIe transfers alone (3 GB × 2)</td>
+<td>~186 ms</td>
+<td>—</td>
+</tr>
+<tr class="even">
+<td><strong>4-hop agent, CPU path</strong></td>
+<td><strong>~1,040 ms</strong></td>
+<td>—</td>
+</tr>
+<tr class="odd">
+<td><strong>4-hop agent, GPU-resident</strong></td>
+<td><strong>~48 ms</strong></td>
+<td><strong>~22×</strong></td>
+</tr>
+</tbody>
+</table>
+</div><p>Your mileage will vary based on hardware, but the architecture lesson holds everywhere: PCIe is the bottleneck, not the kernel. The headline is the last two rows. The win is structural, not kernel cleverness. It comes from eliminating PCIe, not from beating cuBLAS.</p>
+<hr>
+<h2 id="9-the-agentic-loop-in-practice">9. The Agentic Loop in Practice</h2>
+<p>All the GPU machinery described above sits below a standard Anthropic API conversation loop. From Claude's perspective, retrieval is just a tool called <code>retrieve</code> with two parameters — a query string and an optional <code>k</code>. The GPU work is invisible to it.</p>
+<h3 id="the-tool-definition">The tool definition</h3>
+<p>The agent registers <code>retrieve</code> with a simple JSON schema:</p>
+<pre class="python"><code>{
+    "name": "retrieve",
+    "description": "Search the knowledge base for passages relevant to a query. "
+                   "Returns the top-K passages ranked by cosine similarity.",
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "query": {"type": "string",  "description": "Focused search query (1–2 sentences)."},
+            "k":     {"type": "integer", "description": "Number of passages to return (default 8, max 16)."},
+        },
+        "required": ["query"],
+    }
+}</code></pre>
+<p>The system prompt tells Claude to prefer specific, focused queries — one concept per call — and to call <code>retrieve</code> again with a more targeted query if the first result isn't enough. That instruction is what produces multi-hop behaviour.</p>
+<h3 id="the-loop-two-stop-reasons-one-decision">The loop: two stop reasons, one decision</h3>
+<p>Each turn of the loop is driven by Claude's <code>stop_reason</code>:</p>
+<ul>
+<li><strong><code>tool_use</code></strong> — Claude wants to call <code>retrieve</code>. Extract the <code>query</code> and <code>k</code> from the <code>tool_use</code> block, run <code>_handle_retrieve</code>, push the result back as a <code>tool_result</code> message in the next user turn, continue.</li>
+<li><strong><code>end_turn</code></strong> — Claude has produced a final answer. Extract the text block and return.</li>
+</ul>
+<p>The conversation history accumulates across hops:</p>
+<pre><code>Turn 0:  [user]       "What do CUDA and Python have in common?"
+Turn 1:  [assistant]  tool_use → retrieve("CUDA history and design", k=8)
+Turn 2:  [user]       tool_result → "[1] (similarity=0.8821) CUDA was introduced..."
+Turn 3:  [assistant]  tool_use → retrieve("Python origins Guido van Rossum", k=8)
+Turn 4:  [user]       tool_result → "[1] (similarity=0.9104) Python was created..."
+Turn 5:  [assistant]  end_turn → "Both CUDA and Python emerged from..."</code></pre>
+<p><code>max_hops=4</code> is a safety guard: if Claude hasn't produced a final answer after four retrieval calls, the loop exits. In practice, most questions resolve in one or two hops. Simple factual questions are usually one. Questions requiring comparison or synthesis across topics reliably trigger two or three.</p>
+<h3 id="what-happens-inside-_handle_retrieve">What happens inside <code>_handle_retrieve</code></h3>
+<pre class="python"><code>def _handle_retrieve(self, query: str, k: int = 8) -&gt; str:
+    emb = self.embed_fn(query)                            # GPU: [1, 1536] — no PCIe
+    scores, indices, texts = self.retriever.search(emb, k=k)
+    # scores, indices are CUDA tensors — never leave the device
+    # texts: K Python strings — the one intentional PCIe crossing
+
+    lines = []
+    for rank, (score, text) in enumerate(zip(scores[0].tolist(), texts[0]), start=1):
+        lines.append(f"[{rank}] (similarity={score:.4f})\n{text}")
+    return "\n\n".join(lines)</code></pre>
+<p>The embedding runs on GPU. The kernel runs on GPU. <code>scores[0].tolist()</code> transfers K floats (64 bytes at K=16) to format the ranking prefix — negligible. The only real PCIe crossing is the K text strings needed to build the prompt, which is unavoidable: you need the text to give Claude something to read.</p>
+<p>The formatted string goes back into the conversation as a <code>tool_result</code>. Claude has no visibility into CUDA, kernels, or VRAM — it sees ranked passages and decides what to ask next. That's the right abstraction boundary.</p>
+<hr>
+<h2 id="10-key-takeaways">10. Key Takeaways</h2>
+<ol type="1">
+<li><p><strong>The PCIe bus is the bottleneck, not the kernel.</strong> Two 3 GB transfers cost ~186 ms per hop — 17× the GPU search time. Fix the architecture before optimising the kernel.</p></li>
+<li><p><strong>If the corpus fits in VRAM, load it once and leave it there.</strong> 500K × 1536 × float32 = 3 GB. An RTX 4060 has 8 GB. This is almost always viable for mid-scale production corpora.</p></li>
+<li><p><strong>Coalescing is not optional.</strong> Strided per-thread row access: 148 ms. Warp-per-row with consecutive float4 loads: 13 ms. The access pattern matters more than almost anything else in a memory-bandwidth-limited kernel.</p></li>
+<li><p><strong>Don't rewrite cuBLAS.</strong> Know the boundary between what a hand-written kernel can win and what it cannot. Standard GEMV is on the wrong side of that line.</p></li>
+<li><p><strong>For single-query agentic RAG, <code>torch.mm + torch.topk</code> is already optimal.</strong> Zero custom CUDA, 12 ms, 6.5× faster than CPU. Custom kernels earn their complexity for large-batch or non-standard-metric workloads.</p></li>
+</ol>
+<hr>
+<h2 id="11-wrapping-up">11. Wrapping Up</h2>
+<p>The thing that surprised me most about this project wasn't the CUDA. It was realising how long I had been thinking about GPUs the wrong way.</p>
+<p>In 2010, the GPU was a tool you sent data to. You marshalled your matrix, moved it across the bus, ran your kernel, moved the results back. That mental model made sense when the GPU was an accelerator bolted onto the side of a CPU-centric pipeline. It doesn't make sense for agentic AI, where the GPU is running the LLM, the embedder, and now the retriever — and where every unnecessary trip to the CPU and back compounds across every hop of every question.</p>
+<p>The fix turned out to be simple once I stopped thinking procedurally: load the corpus into VRAM once and leave it there. Everything else follows from that decision. The kernel almost didn't matter — <code>torch.mm + torch.topk</code> gets you to within one allocation of optimal. The coalescing lesson was real and hard-won. But the biggest gain, 22× on a 4-hop question, came entirely from architecture, not from any line of CUDA.</p>
+<p>If you're building anything retrieval-adjacent on a GPU: measure your PCIe transfers first. They're probably larger than you think, and they compound in ways that aren't obvious until you add up the hops.</p>
+<p>The code for this project is available at: <a href="https://github.com/costab06/cudaAgenticRAG">https://github.com/costab06/cudaAgenticRAG</a></p>
+<p class="original"><a href="https://medium.com/@costab06/what-i-learned-building-a-cuda-kernel-so-my-agent-would-stop-commuting-between-gpu-and-cpu-59ca68cd2ff0">Originally published on Medium</a>. Republished on the Foundry Advisors website on <time datetime="2026-12-19">December 19, 2026</time>.</p></div></article></main><footer><div class="wrap">© 2026 Foundry Advisors · <a href="/publications/">Publications</a> · <a href="https://github.com/costab06">GitHub</a> · <a href="https://foundryadvisors.substack.com/">Substack</a></div></footer></body></html>
