@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BioToxBridge: Building a Scientific Experimentation Framework on OpenAgentFabric — Brian Costa | Foundry Advisors</title>
+<meta name="description" content="The third application of a common agent architecture, applied to computational toxicology, reproducible machine learning, and the path from experimentation to operational screening.">
+<meta name="robots" content="index,follow,max-image-preview:large">
+<link rel="canonical" href="https://foundry-advisors.com/publications/biotoxbridge-scientific-experimentation-framework/">
+<meta property="og:type" content="article"><meta property="og:site_name" content="Foundry Advisors">
+<meta property="og:title" content="BioToxBridge: Building a Scientific Experimentation Framework on OpenAgentFabric — Brian Costa"><meta property="og:description" content="The third application of a common agent architecture, applied to computational toxicology, reproducible machine learning, and the path from experimentation to operational screening."><meta property="og:url" content="https://foundry-advisors.com/publications/biotoxbridge-scientific-experimentation-framework/"><meta property="og:image" content="https://foundry-advisors.com/publications/biotoxbridge-scientific-experimentation-framework/images/cover.webp">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="BioToxBridge: Building a Scientific Experimentation Framework on OpenAgentFabric — Brian Costa"><meta name="twitter:description" content="The third application of a common agent architecture, applied to computational toxicology, reproducible machine learning, and the path from experimentation to operational screening."><meta name="twitter:image" content="https://foundry-advisors.com/publications/biotoxbridge-scientific-experimentation-framework/images/cover.webp">
+<link rel="icon" href="/assets/fa-logo.png" type="image/png"><link rel="stylesheet" href="/publications/publications.css">
+<meta name="author" content="Brian Costa">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "BioToxBridge: Building a Scientific Experimentation Framework on OpenAgentFabric", "description": "The third application of a common agent architecture, applied to computational toxicology, reproducible machine learning, and the path from experimentation to operational screening.", "author": {"@type": "Person", "name": "Brian Costa", "url": "https://foundry-advisors.com/#experience"}, "publisher": {"@type": "Organization", "name": "Foundry Advisors", "url": "https://foundry-advisors.com/"}, "mainEntityOfPage": "https://foundry-advisors.com/publications/biotoxbridge-scientific-experimentation-framework/", "url": "https://foundry-advisors.com/publications/biotoxbridge-scientific-experimentation-framework/", "image": "https://foundry-advisors.com/publications/biotoxbridge-scientific-experimentation-framework/images/cover.webp", "datePublished": "2026-11-24", "dateModified": "2026-12-19", "articleSection": "Applied research", "isBasedOn": "https://medium.com/@costab06/biotoxbridge-building-a-scientific-experimentation-framework-on-openagentfabric-7247bb6289ea"}</script>
+</head><body><header><div class="wrap"><nav aria-label="Main navigation"><a class="brand" href="/"><img class="mark" src="/assets/fa-logo.png" alt="" width="52" height="52"> FOUNDRY ADVISORS</a><div class="links"><a href="/#services">Services</a><a href="/#experience">Experience</a><a href="/#research">Research</a><a href="/publications/" aria-current="page">Publications</a><a href="/#contact">Contact</a></div></nav></div></header><main><article><div class="reading article-head"><a class="back" href="/publications/">← All publications</a><p class="eyebrow">Applied research</p><h1>BioToxBridge: Building a Scientific Experimentation Framework on OpenAgentFabric</h1><p class="subtitle">The third application of a common agent architecture, applied to computational toxicology, reproducible machine learning, and the path from experimentation to operational screening.</p><p class="byline">By Brian Costa · Originally published <time datetime="2026-11-24">November 24, 2026</time></p></div><div class="reading article-body"><img class="hero-image" src="images/cover.webp" alt="BioToxBridge: Building a Scientific Experimentation Framework on OpenAgentFabric"><p>I wanted to build a third application demonstrating the use of OpenAgentFabric in a domain I hadn’t worked in before, one that included a machine learning pipeline for both training and inference. This general pattern is ubiquitous, so it seemed like a good candidate.</p>
+<p>Machine learning projects often begin with a reasonable assumption: adding relevant information should improve predictions. In computational toxicology, molecular structure describes a chemical, while biological assay responses may tell us something more about its interactions with living systems. Combining the two seemed to fit the bill—adding information to an existing model to improve predictions.</p>
+<p>BioToxBridge began as a test of that proposition: does combining these two sets of data enable better predictions? The project evolved into a reusable framework for chemical identity resolution, dataset construction, feature generation, controlled partitioning, model evaluation, and experimental provenance. Like InvestmentIntelligence and GridRegime, BioToxBridge was built using OpenAgentFabric, with the same architectural objective: a common execution framework that manages complex workflows, allowing developers to focus on domain-specific work.</p>
+<h2 id="the-scientific-question">The scientific question</h2>
+<p>A <a href="https://docs.datamol.io/stable/tutorials/Preprocessing.html">Morgan fingerprint</a> encodes the structure of a chemical as a fixed-length numerical vector. It identifies patterns of neighboring atoms and bonds and encodes them as numbers, making the structure suitable for machine learning. The <a href="https://ncats.nih.gov/research/research-activities/Tox21">Tox21 project</a> provides experimental data describing how chemical compounds interact with biological systems. Models trained on this data can predict biological assay responses for a compound, providing another numerical representation of that chemical. The hypothesis was that combining these representations would improve predictive capability. More data, better predictions? Right?</p>
+<p>Testing that hypothesis requires comparable populations, controlled splits, appropriate metrics, and preservation of the inputs and outputs. Without those controls, an apparent improvement can arise from changed samples, leakage between training and evaluation, or selective reporting of favorable metrics. These requirements apply to virtually all machine learning systems, making the pipeline a good candidate for a generic scientific experimentation framework.</p>
+<h2 id="what-biotoxbridge-provides">What BioToxBridge provides</h2>
+<h3 id="chemical-identity-and-dataset-integrity">Chemical identity and dataset integrity</h3>
+<p>Toxicology data is often complex, using different identifiers to refer to chemicals, while computational models require usable molecular structures that are consistent and repeatable. BioToxBridge separates chemical resolution from modeling and records which observations can be resolved. Structure grouping helps identify repeated or related chemical records. Dataset construction then joins targets, structures, and feature availability into a defined experimental population while explicitly recording excluded observations.</p>
+<h3 id="feature-generation-and-controlled-comparisons">Feature generation and controlled comparisons</h3>
+<p>The framework supports structural fingerprints and Tox21-derived biological features as distinct representations that can be compared independently or combined. The representation is an experimental choice rather than a hard-coded property of the training system. This makes it possible to test whether new inputs provide incremental predictive value without rewriting the entire pipeline. It also allows researchers to ask “what if” questions as new data and feature representations become available.</p>
+<h3 id="structure-aware-partitioning">Structure-aware partitioning</h3>
+<p>One challenge in this field is that the compounds in the input population are not completely independent: some have very similar molecular structures. Random splits can put closely related molecules on both sides of an evaluation boundary. BioToxBridge includes structure grouping and splitting to reduce this form of leakage. Partitions can be frozen so competing configurations are evaluated on the same held-out chemicals. That is especially important when comparing different feature representations, because structural similarities may not be equally apparent in each representation.</p>
+<h3 id="evaluation-artifacts-and-provenance">Evaluation, artifacts, and provenance</h3>
+<p>As with all machine learning pipelines, maintaining the provenance and identity of the inputs as well as the performance metrics for training and validation is challenging. Regression experiments can be assessed with mean absolute error (MAE), root mean squared error (RMSE), R², and rank correlation, while classification tasks require different metrics such as average precision. BioToxBridge separates evaluation from model training and maintains experimental configurations and artifacts so results can be inspected and compared. This infrastructure makes it possible to investigate why an experiment succeeded or failed and use that information to guide subsequent experiments.</p>
+<h2 id="experiment-one-liver-toxicity-prediction">Experiment one: liver toxicity prediction</h2>
+<p>The first experiment investigated rat liver lowest-observed-adverse-effect levels (LOAEL), the lowest tested doses at which adverse effects were observed. It used 177 unique chemicals, with 142 assigned to training and 35 to testing. The comparison evaluated three representations against the same held-out population: Model A used a 2,048-bit Morgan fingerprint alone, Model B used 12 predicted Tox21 assay scores alone, and Model D combined the two. The hypothesis was that combining the two should enhance predictive capability. Here are the results:</p>
+<h4 id="experiment-one-liver-toxicity-prediction-results">Experiment one: liver toxicity prediction results</h4>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable data table"><table>
+<thead>
+<tr class="header">
+<th><strong>Model</strong></th>
+<th><strong>MAE</strong></th>
+<th><strong>RMSE</strong></th>
+<th><strong>R²</strong></th>
+<th><strong>Spearman ρ</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>A — Molecular structure</td>
+<td>0.5945</td>
+<td>0.7811</td>
+<td>−0.0201</td>
+<td>0.4661</td>
+</tr>
+<tr class="even">
+<td>B — Tox21 scores</td>
+<td>0.5919</td>
+<td>0.7832</td>
+<td>−0.0257</td>
+<td>0.0468</td>
+</tr>
+<tr class="odd">
+<td>D — Combined representation</td>
+<td>0.5855</td>
+<td>0.7752</td>
+<td>−0.0049</td>
+<td>0.2277</td>
+</tr>
+</tbody>
+</table>
+</div><p>Held-out test results. Lower MAE and RMSE are better; higher R² and Spearman rank correlation are better.</p>
+<p>The combined model slightly reduced mean absolute and root mean squared errors, but all three models had negative held-out R² values, meaning their squared prediction errors exceeded those of a constant baseline based on the test-set mean. The structural baseline also had substantially stronger rank correlation than the combined model. These results did not establish a meaningful incremental predictive advantage from the additional Tox21 scores. More data didn’t help. Hypothesis failed.</p>
+<p>The experiment nevertheless demonstrated the framework’s scientific workflow: chemical resolution, structural grouping, controlled partitioning, feature construction, competing model configurations, and evaluation against a shared population. An audit of the preserved experimental artifacts confirmed the consistency of the recorded experimental configuration and results. Crucially, the framework supported a defensible negative conclusion instead of reducing the outcome to the most favorable metric.</p>
+<h2 id="experiment-two-toxcast-aeid252-classification">Experiment two: ToxCast AEID252 classification</h2>
+<p>The second experiment changed the target and the learning task. Rather than predicting a continuous LOAEL value, it examined whether a compound would be classified as active or inactive for ToxCast assay endpoint AEID252. This exercised the same broad framework with classification-specific modeling and evaluation. Logistic regression and a small neural network were both evaluated. Here are the results:</p>
+<h4 id="experiment-two-toxcast-aeid252-classification-results">Experiment two: ToxCast AEID252 classification results</h4>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable data table"><table>
+<thead>
+<tr class="header">
+<th><strong>Model</strong></th>
+<th><strong>Model architecture</strong></th>
+<th><strong>Mean AP</strong></th>
+<th><strong>Pooled ROC-AUC</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>A — Molecular structure</td>
+<td>Logistic regression</td>
+<td>0.5766</td>
+<td>0.6365</td>
+</tr>
+<tr class="even">
+<td>B — Tox21 scores</td>
+<td>Logistic regression</td>
+<td>0.6428</td>
+<td>0.7217</td>
+</tr>
+<tr class="odd">
+<td>D — Combined representation</td>
+<td>Logistic regression</td>
+<td>0.6163</td>
+<td>0.6791</td>
+</tr>
+<tr class="even">
+<td>A — Molecular structure</td>
+<td>Small neural network</td>
+<td>0.5876</td>
+<td>0.6605</td>
+</tr>
+<tr class="odd">
+<td>B — Tox21 scores</td>
+<td>Small neural network</td>
+<td>0.6327</td>
+<td>0.6957</td>
+</tr>
+<tr class="even">
+<td>D — Combined representation</td>
+<td>Small neural network</td>
+<td>0.6638</td>
+<td>0.7303</td>
+</tr>
+</tbody>
+</table>
+</div><p>Results from cross-validation. Average precision (AP) summarizes precision across recall levels; ROC-AUC measures how well the model distinguishes positive from negative cases. Higher values are better for both metrics. Independent holdout evaluation was not performed for this comparison.</p>
+<p>Unlike the first experiment, the classification results were more encouraging. The Tox21 representation performed better than molecular fingerprints alone with both logistic regression and the small neural network. Combining the two representations did not improve on the Tox21-only logistic regression model, but it produced the best results with the neural network.</p>
+<p>The results suggest that a nonlinear model may be better able to exploit complementary information contained in the two representations. The improvement was modest and requires independent confirmation, but it provides a direction for further experimentation.</p>
+<p>Together, the experiments demonstrate that BioToxBridge can support distinct targets, modeling approaches, and evaluation methods without rebuilding the scientific infrastructure. The first experiment produced a negative result; the second identified a promising direction. Both provide useful inputs to further research.</p>
+<h2 id="why-an-agent-framework">Why an agent framework?</h2>
+<p>A single, isolated experiment can often be implemented as a Python script. Introducing an agent framework for that purpose alone may add complexity without providing significant value. The case for OpenAgentFabric emerges when scientific experiments become operational workflows: stages have dependencies, intermediate outputs must be preserved, expensive work may need to resume after interruption, and multiple experiments can share validated artifacts. In practice, it’s rarely just a single experiment.</p>
+<p>OpenAgentFabric provides common execution capabilities including coordination, durable state, recovery, artifact management, and observability. The application—BioToxBridge—retains ownership of scientific correctness: chemical identity, data integrity, feature definitions, leakage controls, modeling methods, and evaluation. The separation prevents orchestration reliability from being confused with scientific validity.</p>
+<p>This architecture also separates scientific methods from the mechanism that executes them. A feature generator should not need to implement workflow checkpoints, and an evaluator should not need to coordinate downstream jobs. Those concerns can be handled by the shared framework, leaving researchers and developers free to work on the toxicology problem.</p>
+<h2 id="from-experimentation-to-operational-inference">From experimentation to operational inference</h2>
+<p>The most compelling operational use case begins after an experiment has demonstrated sufficient predictive performance and passed independent validation. A model can then be promoted from research into a versioned inference workflow. New chemicals identified in environmental, industrial, or pharmaceutical screening can be transformed into the same validated feature representation used during training, evaluated by the deployed model, and assigned a screening signal for further investigation. This would create an operational toxicology pipeline.</p>
+<p>For example, a laboratory might identify compounds in water samples using analytical instrumentation. Once a chemical identity and structure are established with adequate confidence, BioToxBridge could generate the required molecular fingerprint and, where applicable, predicted biological features before running inference using a validated toxicity model. The resulting score could trigger a request for confirmatory testing or expert review. Such a signal would be a screening priority, not a definitive determination that a sample is safe or unsafe.</p>
+<p>In an operational environment, samples could arrive continuously from multiple laboratories or monitoring locations. Each identified compound would initiate a workflow that verifies its chemical identity, constructs the appropriate feature representation, executes the deployed model, and determines whether the result warrants further investigation. Individual agents could operate independently, allowing the system to process multiple samples concurrently while maintaining the provenance of each prediction.</p>
+<p>Operational inference is not merely another call to a neural network. A useful service must ingest samples, verify identities, check feature availability and applicability, select the correct model version, record predictions and supporting evidence, handle failures, and route high-priority findings to appropriate follow-up. These are natural responsibilities for independently executable agents coordinated by OpenAgentFabric.</p>
+<p>The lifecycle becomes experimentation → independent validation → model promotion → operational inference → monitoring → reassessment. Confirmatory results may eventually become new observations for subsequent experiments. In this model, the scientific and operational modes share a common framework but remain governed by different acceptance criteria. Neither of the experiments presented here has yet established sufficient evidence for operational deployment.</p>
+<h2 id="three-domains-one-execution-architecture">Three domains, one execution architecture</h2>
+<h3 id="investmentintelligence-financial-analysis">InvestmentIntelligence: financial analysis</h3>
+<p>InvestmentIntelligence analyzes SEC disclosures to construct investment assessments grounded in validated financial facts. It separates retrieval and verification of source information from the reasoning used to generate recommendations. The application is discussed in the companion article, “<a href="https://medium.com/@costab06/investmentintelligence-building-a-more-thoughtful-approach-to-ai-financial-research-a42c1c91f9d5">InvestmentIntelligence: Building a More Thoughtful Approach to AI Financial Research</a>.”</p>
+<h3 id="gridregime-power-grid-stress-analysis">GridRegime: power-grid stress analysis</h3>
+<p>GridRegime processes electrical-grid operating data to identify potentially stressful configurations and generate status reports grounded in verified observations. Its research hypothesis concerns the joint configuration and evolution of load, forecast error, ramping, and interchange rather than the magnitude of a single measurement. The companion article, <a href="/publications/grid-regime-agent-architecture-reuse/">Beyond the Domain: Can an Agent Architecture Really Be Reused?</a>, describes the application.</p>
+<h3 id="biotoxbridge-scientific-experimentation-and-screening">BioToxBridge: scientific experimentation and screening</h3>
+<p>BioToxBridge applies the same underlying execution architecture to a different lifecycle: scientific experiments that may eventually lead to validated operational inference. Its current demonstrations concern controlled toxicology modeling, while a future operational workflow could screen newly identified compounds and generate traceable signals for laboratory follow-up.</p>
+<p>The data, analytical methods, and outputs differ substantially across the three applications. The reusable requirements do not: execution coordination, recovery, artifacts, provenance, and observability. OpenAgentFabric handles those mechanics while the domain applications determine what constitutes a valid financial claim, a meaningful grid-stress indicator, or a defensible scientific result.</p>
+<p>From the developer’s perspective, each application is fundamentally different. Developing InvestmentIntelligence requires understanding financial disclosures and investment analysis. GridRegime requires understanding power-system behavior and the indicators associated with grid stress. BioToxBridge requires understanding scientific experimentation, chemical representations, and machine learning. In each case, OpenAgentFabric allows the developer to concentrate on those problems rather than repeatedly implementing the infrastructure required to execute the application reliably.</p>
+<h2 id="conclusion">Conclusion</h2>
+<p>BioToxBridge demonstrates a reusable approach to scientific machine learning rather than a claim that more features always produce better predictions. The LOAEL experiment did not establish meaningful incremental benefit from predicted Tox21 activity; the AEID252 experiment produced a modest development-stage signal that requires further confirmation. Both exercised the framework’s ability to construct, compare, and audit experiments.</p>
+<p>Its longer-term value lies in the transition from controlled experimentation to reliable operational inference. Once a model is independently validated for a defined use, the same agent infrastructure can support sample ingestion, feature generation, inference, signaling, and monitoring. Alongside InvestmentIntelligence and GridRegime, BioToxBridge illustrates the central OpenAgentFabric proposition: developers should be able to focus on the domain problem while a common framework manages the machinery around it.</p>
+<h2 id="related-projects-and-articles">Related projects and articles</h2>
+<p>BioToxBridge source: [<a href="https://github.com/costab06/BioToxBridge](https://github.com/costab06/BioToxBridge)">https://github.com/costab06/BioToxBridge](https://github.com/costab06/BioToxBridge)</a></p>
+<p>OpenAgentFabric source: [<a href="https://github.com/costab06/OpenAgentFabric](https://github.com/costab06/OpenAgentFabric)">https://github.com/costab06/OpenAgentFabric](https://github.com/costab06/OpenAgentFabric)</a></p>
+<p><a href="https://medium.com/@costab06/investmentintelligence-building-a-more-thoughtful-approach-to-ai-financial-research-a42c1c91f9d5">InvestmentIntelligence: Building a More Thoughtful Approach to AI Financial Research</a></p>
+<p><a href="/publications/grid-regime-agent-architecture-reuse/">Beyond the Domain: Can an Agent Architecture Really Be Reused?</a></p>
+<p><a href="/publications/openagentfabric-reliable-agentic-systems/">Beyond the LLM: Engineering Reliable Agentic Systems</a></p>
+<p class="original"><a href="https://medium.com/@costab06/biotoxbridge-building-a-scientific-experimentation-framework-on-openagentfabric-7247bb6289ea">Originally published on Medium</a>. Republished on the Foundry Advisors website on <time datetime="2026-12-19">December 19, 2026</time>.</p></div></article></main><footer><div class="wrap">© 2026 Foundry Advisors · <a href="/publications/">Publications</a> · <a href="https://github.com/costab06">GitHub</a> · <a href="https://foundryadvisors.substack.com/">Substack</a></div></footer></body></html>

@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Beyond the Domain: Can an Agent Architecture Really Be Reused? — Brian Costa | Foundry Advisors</title>
+<meta name="description" content="What happened when I took an agent framework built for financial intelligence and pointed it at the electric grid.">
+<meta name="robots" content="index,follow,max-image-preview:large">
+<link rel="canonical" href="https://foundry-advisors.com/publications/grid-regime-agent-architecture-reuse/">
+<meta property="og:type" content="article"><meta property="og:site_name" content="Foundry Advisors">
+<meta property="og:title" content="Beyond the Domain: Can an Agent Architecture Really Be Reused? — Brian Costa"><meta property="og:description" content="What happened when I took an agent framework built for financial intelligence and pointed it at the electric grid."><meta property="og:url" content="https://foundry-advisors.com/publications/grid-regime-agent-architecture-reuse/"><meta property="og:image" content="https://foundry-advisors.com/publications/grid-regime-agent-architecture-reuse/images/cover.webp">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="Beyond the Domain: Can an Agent Architecture Really Be Reused? — Brian Costa"><meta name="twitter:description" content="What happened when I took an agent framework built for financial intelligence and pointed it at the electric grid."><meta name="twitter:image" content="https://foundry-advisors.com/publications/grid-regime-agent-architecture-reuse/images/cover.webp">
+<link rel="icon" href="/assets/fa-logo.png" type="image/png"><link rel="stylesheet" href="/publications/publications.css">
+<meta name="author" content="Brian Costa">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "Beyond the Domain: Can an Agent Architecture Really Be Reused?", "description": "What happened when I took an agent framework built for financial intelligence and pointed it at the electric grid.", "author": {"@type": "Person", "name": "Brian Costa", "url": "https://foundry-advisors.com/#experience"}, "publisher": {"@type": "Organization", "name": "Foundry Advisors", "url": "https://foundry-advisors.com/"}, "mainEntityOfPage": "https://foundry-advisors.com/publications/grid-regime-agent-architecture-reuse/", "url": "https://foundry-advisors.com/publications/grid-regime-agent-architecture-reuse/", "image": "https://foundry-advisors.com/publications/grid-regime-agent-architecture-reuse/images/cover.webp", "datePublished": "2026-11-18", "dateModified": "2026-12-19", "articleSection": "Applied research", "isBasedOn": "https://medium.com/@costab06/beyond-the-domain-can-an-agent-architecture-really-be-reused-c83872961132"}</script>
+</head><body><header><div class="wrap"><nav aria-label="Main navigation"><a class="brand" href="/"><img class="mark" src="/assets/fa-logo.png" alt="" width="52" height="52"> FOUNDRY ADVISORS</a><div class="links"><a href="/#services">Services</a><a href="/#experience">Experience</a><a href="/#research">Research</a><a href="/publications/" aria-current="page">Publications</a><a href="/#contact">Contact</a></div></nav></div></header><main><article><div class="reading article-head"><a class="back" href="/publications/">← All publications</a><p class="eyebrow">Applied research</p><h1>Beyond the Domain: Can an Agent Architecture Really Be Reused?</h1><p class="subtitle">What happened when I took an agent framework built for financial intelligence and pointed it at the electric grid.</p><p class="byline">By Brian Costa · Originally published <time datetime="2026-11-18">November 18, 2026</time></p></div><div class="reading article-body"><img class="hero-image" src="images/cover.webp" alt="Beyond the Domain: Can an Agent Architecture Really Be Reused?"><h2 id="introduction">Introduction</h2>
+<p>Every software architecture is reusable—at least until you try to reuse it. It's easy to make the claim when the next application looks a lot like the first. I wanted a harder test: take the framework I built for financial intelligence and use it for something that has nothing to do with financial statements.</p>
+<p>Agentic AI has the same architectural tension we've dealt with for decades. A monolithic application is relatively easy to put together, and its failures can be easier to understand. Split the work across independent services and you gain flexibility and reuse—but inherit distributed-systems problems. Messages arrive twice. Workers crash. Half a workflow completes and the other half doesn't. None of that is new, and calling the components 'agents' doesn't make it go away. The trick is to hide as much of the complexity as possible without losing the benefits. Anyone who tells you that's easy is either lying or hasn't tried it. You decide.</p>
+<p>I developed OpenAgentFabric while building InvestmentIntelligence, an application that investigates companies using SEC filings and other financial evidence. InvestmentIntelligence has agents that retrieve disclosures, calculate financial measures, and investigate what the numbers might mean. I didn't want every agent to reinvent messaging, workflow tracking, and recovery. And I certainly didn't want the framework itself to know anything about SEC filings or financial ratios.</p>
+<p>That separation was deliberate. But was it real? I decided to find out by taking OpenAgentFabric somewhere it had no business knowing anything about: the electric grid. The resulting project, GridRegime, uses historical electricity measurements to explore demand behavior, forecasting errors, interchange, and changes in grid conditions. The result was more interesting architecturally than scientifically. I tried to predict power-grid emergencies. That was ambitious, and I didn't succeed. But I did demonstrate that the same infrastructure could support a very different application without becoming grid-specific. That's what this article is about.</p>
+<h2 id="why-the-electric-grid">Why the Electric Grid?</h2>
+<p>The electric grid is a good test because it looks almost nothing like an SEC filing. InvestmentIntelligence deals with documents, accounting definitions, reporting periods, and management commentary. GridRegime deals with hourly measurements, changing loads, and relationships between physical quantities. If the infrastructure works for both, it's more than a financial-analysis framework.</p>
+<p>For GridRegime, the principal measurements included:</p>
+<ul>
+<li>Electricity demand</li>
+<li>Forecast demand</li>
+<li>Changes in demand over time</li>
+<li>Electricity interchange between regions</li>
+</ul>
+<p>My interest in the grid goes back to early Smart Grid work around 2003. I founded a company that developed network-connected electrical outlets for fine-grained load shedding. The homeowner set the priorities: which devices were essential, and which could wait? The system could respond to dynamic electricity pricing or a request to reduce demand without treating the entire house as one indivisible load.</p>
+<h3 id="early-smart-grid-work-demand-side-control-and-grid-resilience">Early Smart Grid Work: Demand-Side Control and Grid Resilience</h3>
+<p>That earlier work approached grid resilience from the demand side. A homeowner could assign priorities to individual devices. During a demand-response event, the system could disconnect lower-priority loads before essential ones. The homeowner decided what mattered; the system decided how to respond. Think about the difference between rolling blackouts across a neighborhood and temporarily disconnecting selected, lower-priority devices across many homes. Both reduce demand. The second gives you a chance to preserve more of the services people care about. The design combined distributed control, network communications, utility signals, and homeowner-defined priorities. I described aspects of that work in the following U.S. patents:</p>
+<ul>
+<li><a href="https://patents.google.com/patent/US7231281B2/en">US 7,231,281 B2 — Dynamic Control System for Power Sub-Network II</a></li>
+<li><a href="https://patents.google.com/patent/US7231280B2/en">US 7,231,280 B2 — Dynamic Control System for Power Sub-Network</a></li>
+</ul>
+<p>GridRegime looks at the other side of the problem. Instead of controlling individual loads, it examines what demand, forecast error, and interchange measurements might tell us about changing grid conditions. The two projects are separated by more than twenty years and use very different technologies, but they're connected by the same interest: understanding demand and making the grid more responsive.</p>
+<p>My starting hypothesis was that grid stress might be easier to recognize by looking at how several measurements move together than by watching for a single large number. High demand alone doesn't necessarily mean unusual stress. Forecast accuracy, the rate of change, interchange, weather, and available resources all affect the picture. The research continues, but I didn't need to solve that question to test the architecture.</p>
+<h2 id="two-questions-one-architecture">Two Questions, One Architecture</h2>
+<p>I had two questions. Could combinations of grid measurements tell me something useful about changing operating conditions? And could I build that investigation on OpenAgentFabric without putting grid-specific logic into the framework?</p>
+<p>The second question is the one that matters here. Research questions change. Models change. New data arrives. I want the acquisition, validation, event handling, and evidence-management machinery to keep working while all of that evolves.</p>
+<h2 id="openagentfabric-separating-infrastructure-from-intelligence">OpenAgentFabric: Separating Infrastructure from Intelligence</h2>
+<p>OpenAgentFabric gives agents a common way to receive work and publish results as events. The framework handles the execution plumbing; the application decides what the work means. In GridRegime, two abstractions do much of the work: BaseAgent defines the agent interface, and EventEnvelope carries the event type, payload, source, and correlation and causation identifiers. Neither one knows what a megawatt is.</p>
+<p>Here's a short excerpt from GridRegime's acquisition coordinator in src/gridregime/oaf/acquisition_coordinator.py:</p>
+<pre class="python"><code>class AcquisitionCoordinatorAgent(BaseAgent):
+    def __init__(self, **kwargs):
+        super().__init__(
+            name="grid-acquisition-coordinator",
+            subscribed_event_types={CYCLE_REQUESTED},
+            completion_event_type=CYCLE_DISPATCHED,
+            **kwargs,
+        )</code></pre>
+<p>This is a real OpenAgentFabric agent, not a box in a diagram. GridRegime defines the events it receives and produces. When the coordinator gets a request, it validates the time window and dispatches acquisition work.</p>
+<p>The event construction preserves lineage:</p>
+<pre class="python"><code>common = dict(
+    source_agent=str(self.name),
+    correlation_id=event.correlation_id,
+    causation_id=event.event_id,
+)
+
+events = [
+    EventEnvelope(
+        event_type=EIA_REQUESTED,
+        payload={
+            key: plan[key]
+            for key in ("ba", "start", "end")
+        },
+        **common,
+    ),
+]</code></pre>
+<p>Notice what's missing: the event envelope knows nothing about the domain—nothing about EIA-930 parsing, electricity demand, or grid models. That's GridRegime's job.</p>
+<p>InvestmentIntelligence follows the same pattern with SEC filings and financial evidence. OpenAgentFabric coordinates the work and preserves its identity. Each application understands its own data. That's the boundary I wanted to test.</p>
+<h2 id="a-real-acquisition-workflow">A Real Acquisition Workflow</h2>
+<p>I wanted something readers could actually run, so GridRegime includes a small acquisition walkthrough using its real OpenAgentFabric adapters:</p>
+<pre class="text"><code>grid.acquisition.cycle.requested
+              |
+              v
+   AcquisitionCoordinatorAgent
+              |
+              v
+      grid.eia930.requested
+              |
+              v
+      EIA930AcquisitionAgent
+              |
+              v
+       grid.eia930.fetched
+              |
+              v
+    Content-addressed artifact
+    Provenance and revision record</code></pre>
+<p>The acquisition agent checks the requested hourly coverage, validates the measurements, and writes a content-addressed CSV artifact along with provenance and revision information.</p>
+<p>That may sound like bookkeeping. It is. It's also what lets me answer an important question when an analysis produces a surprising result: exactly which data did it use? Instead of moving an entire dataset through every event, an agent can pass a reference to a content-addressed artifact.</p>
+<h2 id="examining-the-event-trace">Examining the event trace</h2>
+<p>I ran the handler-level walkthrough locally. It produced the three events above, sharing a correlation ID and linking each step through a causation ID.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable data table"><table>
+<thead>
+<tr class="header">
+<th><strong>Event</strong></th>
+<th><strong>Role</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><strong>grid.acquisition.cycle.requested</strong></td>
+<td>Initiates an acquisition cycle</td>
+</tr>
+<tr class="even">
+<td><strong>grid.eia930.requested</strong></td>
+<td>Requests the selected observation window</td>
+</tr>
+<tr class="odd">
+<td><strong>grid.eia930.fetched</strong></td>
+<td>Reports the resulting artifact</td>
+</tr>
+</tbody>
+</table>
+</div><p>The second event points to the first, and the third to the second. That's easy to follow in a three-event demonstration. It becomes much more valuable when dozens of agents are involved and something fails halfway through.</p>
+<p>The walkthrough produced a 24-row artifact with a SHA-256 identifier. More importantly, it showed the event lineage and artifact handling working through the same agent abstractions used in a different domain.</p>
+<h2 id="deterministic-analysis-before-language-model-interpretation">Deterministic Analysis Before Language-Model Interpretation</h2>
+<p>Here's a rule I've come to regard as nonnegotiable: don't ask an LLM to do arithmetic that deterministic software can do reliably. The LLM is a bad mathematician. GridRegime calculates descriptive statistics in Python. For example, forecast error is:</p>
+<p>Forecast Error (%) = 100 × (Actual Demand − Forecast Demand) / Forecast Demand</p>
+<p>GridRegime also calculates changes in demand across consecutive hours. These are ordinary, deterministic operations. An LLM may explain a calculation beautifully, but I don't want it doing the calculation. Instead, Python produces structured observations. The model receives evidence, not an invitation to invent numbers from a vague description of the data. The LLM can then do something more interesting: suggest explanations, consider alternatives, and decide what deserves further investigation. The deterministic software establishes the evidence. The model helps interpret it. I don't want those responsibilities blurred.</p>
+<h2 id="evidence-constrained-interpretation">Evidence-constrained interpretation</h2>
+<p>Every interpretation must cite the evidence IDs it uses, consider alternatives, and identify what's missing. That's quite different from asking an LLM, 'What do you think is happening?' and accepting a great-sounding answer that is often wrong. The application checks the response structure, rejects nonexistent evidence IDs, and catches certain unsupported claims of certainty. That doesn't make every sentence correct, but it beats accepting polished prose on faith.</p>
+<p>The distinction is simple: software establishes the evidence; the model interprets it. The software checks that the interpretation refers to actual evidence rather than invented facts. A convincing explanation is useful only if you can trace it back to the data.</p>
+<h2 id="allowing-the-model-to-investigate-without-giving-it-unrestricted-control">Allowing the Model to Investigate Without Giving It Unrestricted Control</h2>
+<p>I didn't want the model limited to summarizing a report. I wanted it to suggest a useful next question—but within boundaries I could inspect and test.</p>
+<p>For this demonstration, it can choose one of two investigations: forecast_accuracy or ramp_interchange. It cannot invent an arbitrary tool call or execute its own code.</p>
+<p>The application runs the selected investigation in Python, returns the results, and asks the model to reassess. One option examines forecast accuracy, including absolute versus percentage errors. The other looks at changes in demand and interchange. The process looks like this:</p>
+<pre class="text"><code>Deterministic observations
+          |
+          v
+    Model interpretation
+          |
+          v
+ Select permitted question
+          |
+          v
+ Deterministic investigation
+          |
+          v
+   Verified comparisons
+          |
+          v
+    Model reassessment
+          |
+          v
+    Evidence-based report</code></pre>
+<p>The list of permitted investigations can be expanded. The point isn't that the model can call a tool. Lots of systems can do that. The point is that it can suggest what to examine while conventional software remains responsible for calculating and checking the answer.</p>
+<h2 id="checking-the-models-numerical-claims">Checking the model’s numerical claims</h2>
+<p>The model returns structured comparison directions such as higher, lower, or equal. GridRegime calculates the expected directions independently. If the model's comparisons don't match, its reassessment is withheld from the report. The raw response remains available for inspection. I prefer this to asking a model to grade its own homework. We still need to read the prose critically, but we can check the numerical claims without taking the model's word for it. The same principle applies to financial research. A model can suggest why margins or cash flow changed. It shouldn't invent the arithmetic or comparisons needed to support that explanation.</p>
+<h2 id="separating-training-promotion-and-inference">Separating Training, Promotion, and Inference</h2>
+<p>GridRegime also separates training, model promotion, and inference. That sounds like plumbing until a new model quietly changes the meaning of a result you've been tracking for months. Training consumes historical feature snapshots and produces a candidate model artifact. Inference consumes a validated observation and an active model artifact to produce a descriptive stress signal. The two operations are separate. A newly trained candidate does not automatically replace the active model.</p>
+<p>The reference implementation uses four normalized features:</p>
+<ul>
+<li>LoadZ</li>
+<li>ForecastErrorZ</li>
+<li>RampZ</li>
+<li>InterchangeZ</li>
+</ul>
+<p>The reference implementation combines the normalized measurements into a descriptive stress score. The interesting part here is that the model and its inputs are tracked independently of the workflow that runs them. The framework coordinates the work; GridRegime decides how models are trained, evaluated, and used. That separation makes it easier to improve the research without rebuilding the machinery around it.</p>
+<h2 id="what-was-actually-reused">What Was Actually Reused?</h2>
+<p>This was the real test. InvestmentIntelligence analyzes companies; GridRegime analyzes the electric grid. Different sources, different calculations, different questions. What I wanted to reuse was the infrastructure—not the domain logic.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable data table"><table>
+<thead>
+<tr class="header">
+<th><strong>Responsibility</strong></th>
+<th><strong>InvestmentIntelligence</strong></th>
+<th><strong>GridRegime</strong></th>
+<th><strong>Shared principle</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><strong>Acquisition</strong></td>
+<td>Financial filings and facts</td>
+<td>Hourly grid measurements</td>
+<td>Event-driven agents</td>
+</tr>
+<tr class="even">
+<td><strong>Data contracts</strong></td>
+<td>Financial structures</td>
+<td>Timestamped features</td>
+<td>Explicit validation</td>
+</tr>
+<tr class="odd">
+<td><strong>Evidence</strong></td>
+<td>Filings and financial facts</td>
+<td>Artifacts and provenance</td>
+<td>Traceable inputs</td>
+</tr>
+<tr class="even">
+<td><strong>Analysis</strong></td>
+<td>Financial calculations</td>
+<td>Grid statistics and scores</td>
+<td>Deterministic computation</td>
+</tr>
+<tr class="odd">
+<td><strong>Interpretation</strong></td>
+<td>Financial explanations</td>
+<td>Grid stress hypotheses</td>
+<td>Evidence-constrained LLM</td>
+</tr>
+<tr class="even">
+<td><strong>Model lifecycle</strong></td>
+<td>Domain-dependent models</td>
+<td>Candidate training and inference</td>
+<td>Separate responsibilities</td>
+</tr>
+<tr class="odd">
+<td><strong>Coordination</strong></td>
+<td>OpenAgentFabric</td>
+<td>OpenAgentFabric</td>
+<td>Common agent and event abstractions</td>
+</tr>
+</tbody>
+</table>
+</div><p>InvestmentIntelligence has specialized SEC-acquisition and research components. GridRegime has its own specialized grid-acquisition and analysis components. Both use the same agent and event interfaces, and neither forces its domain logic into OpenAgentFabric. GridRegime's acquisition coordinator and EIA-930 adapter inherit from BaseAgent and exchange EventEnvelope messages. In the financial domain, SECAgents uses those abstractions to discover, retrieve, and parse SEC filings. The parsers are different. The framework isn't.</p>
+<p>The same separation carries through to analysis. InvestmentIntelligence computes financial relationships before asking a model to interpret them. GridRegime computes demand, forecast-error, and interchange relationships before asking its model to interpret them. Different evidence; the same division of responsibility. That's the payoff. Developers can stay focused on the problem they're trying to solve instead of rebuilding event handling, lineage, and workflow infrastructure every time the domain changes.</p>
+<h2 id="reproducibility-running-the-demonstration">Reproducibility: Running the Demonstration</h2>
+<p>The public GridRegime v0.1.0 release includes an offline demonstration using synthetic EIA-930-shaped measurements. I included it so readers can exercise the pipeline without first collecting historical datasets or setting up the full runtime. It makes the architecture easier to explore.</p>
+<p>From a local clone of the repository:</p>
+<pre class="bash"><code>python -m pip install -e '.[dev]'
+python tools/prepare_release_demo.py
+python -m gridregime.demo
+python -m pytest tests/ -q</code></pre>
+<p>The demonstration writes its descriptive results to results/demo/case_study.json.</p>
+<p>To exercise the OpenAgentFabric acquisition adapters, readers can install a compatible local checkout of OpenAgentFabric and run:</p>
+<pre class="bash"><code>python -m pip install -e ../OpenAgentFabric
+python -m gridregime.oaf_demo</code></pre>
+<p>The OpenAgentFabric walkthrough produces an event trace and a content-addressed artifact. The measurements are synthetic; the point of this exercise is the software architecture.</p>
+<p>The Redis-backed workflow and local-LLM demonstration are included for readers who want to go deeper. These require Redis and Ollama to be installed and configured.</p>
+<h2 id="the-real-payoff-infrastructure-you-can-keep-using">The Real Payoff: Infrastructure You Can Keep Using</h2>
+<p>GridRegime is still a research platform. I can change features, test new hypotheses, and try different models without rebuilding acquisition, validation, provenance, or event handling. That's the payoff of doing the architectural work first. InvestmentIntelligence benefits in exactly the same way. SEC filings change, parsers improve, and the analytical questions evolve. If each new question requires rebuilding the distributed system underneath it, we've coupled the wrong things together.</p>
+<h2 id="conclusion">Conclusion</h2>
+<p>Connecting an LLM to a few tools is easy. Building a system that coordinates independent agents, acquires trustworthy evidence, performs reproducible calculations, and lets you understand how a result was produced is much harder.</p>
+<p>InvestmentIntelligence and GridRegime tackle different problems. One investigates companies using SEC filings and financial measures; the other studies demand, forecasts, and interchange on the electric grid. They share OpenAgentFabric's event and agent infrastructure, not a collection of domain-specific shortcuts.</p>
+<p>That's what I mean by reusable architecture. I don't need OpenAgentFabric to understand finance or electricity. I need it to let me build applications that do—without starting over on distributed-systems infrastructure every time.</p>
+<h2 id="projects-articles-and-source-code">Projects, articles, and source code</h2>
+<p><a href="https://github.com/costab06/PJMStressRegimes/tree/v0.1.0">GridRegime v0.1.0 — source code</a></p>
+<p><a href="https://github.com/costab06/OpenAgentFabric">OpenAgentFabric — source code</a></p>
+<p><a href="https://medium.com/@costab06/investmentintelligence-building-a-more-thoughtful-approach-to-ai-financial-research-a42c1c91f9d5">InvestmentIntelligence — Medium article</a></p>
+<p><a href="https://github.com/costab06/InvestmentIntelligence">InvestmentIntelligence — source code</a></p>
+<p><a href="https://medium.com/@costab06/from-sec-filings-to-trustworthy-ai-evidence-engineering-secagents-872af0b315c3">SECAgents — Medium article</a></p>
+<p><a href="https://github.com/costab06/SECAgents">SECAgents — source code</a></p>
+<p><a href="/publications/openagentfabric-reliable-agentic-systems/">OpenAgentFabric — article</a></p>
+<p>Apache License 2.0 applies to the GridRegime release; see each repository for its own license and dependencies.</p>
+<p>GridRegime remains a research and architecture demonstration, not a tool for grid dispatch or safety-critical decisions. It's not there yet.</p>
+<p class="original"><a href="https://medium.com/@costab06/beyond-the-domain-can-an-agent-architecture-really-be-reused-c83872961132">Originally published on Medium</a>. Republished on the Foundry Advisors website on <time datetime="2026-12-19">December 19, 2026</time>.</p></div></article></main><footer><div class="wrap">© 2026 Foundry Advisors · <a href="/publications/">Publications</a> · <a href="https://github.com/costab06">GitHub</a> · <a href="https://foundryadvisors.substack.com/">Substack</a></div></footer></body></html>

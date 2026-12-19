@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Building a Statistical Arbitrage System in R on Top of nnsd — Brian Costa | Foundry Advisors</title>
+<meta name="description" content="On combining econometrics, machine learning, and a high-performance C neural network server to trade currency pairs.">
+<meta name="robots" content="index,follow,max-image-preview:large">
+<link rel="canonical" href="https://foundry-advisors.com/publications/statistical-arbitrage-in-r-nnsd/">
+<meta property="og:type" content="article"><meta property="og:site_name" content="Foundry Advisors">
+<meta property="og:title" content="Building a Statistical Arbitrage System in R on Top of nnsd — Brian Costa"><meta property="og:description" content="On combining econometrics, machine learning, and a high-performance C neural network server to trade currency pairs."><meta property="og:url" content="https://foundry-advisors.com/publications/statistical-arbitrage-in-r-nnsd/"><meta property="og:image" content="https://foundry-advisors.com/publications/statistical-arbitrage-in-r-nnsd/images/cover.webp">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="Building a Statistical Arbitrage System in R on Top of nnsd — Brian Costa"><meta name="twitter:description" content="On combining econometrics, machine learning, and a high-performance C neural network server to trade currency pairs."><meta name="twitter:image" content="https://foundry-advisors.com/publications/statistical-arbitrage-in-r-nnsd/images/cover.webp">
+<link rel="icon" href="/assets/fa-logo.png" type="image/png"><link rel="stylesheet" href="/publications/publications.css">
+<meta name="author" content="Brian Costa">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "Building a Statistical Arbitrage System in R on Top of nnsd", "description": "On combining econometrics, machine learning, and a high-performance C neural network server to trade currency pairs.", "author": {"@type": "Person", "name": "Brian Costa", "url": "https://foundry-advisors.com/#experience"}, "publisher": {"@type": "Organization", "name": "Foundry Advisors", "url": "https://foundry-advisors.com/"}, "mainEntityOfPage": "https://foundry-advisors.com/publications/statistical-arbitrage-in-r-nnsd/", "url": "https://foundry-advisors.com/publications/statistical-arbitrage-in-r-nnsd/", "image": "https://foundry-advisors.com/publications/statistical-arbitrage-in-r-nnsd/images/cover.webp", "datePublished": "2026-04-10", "dateModified": "2026-12-19", "articleSection": "Quantitative finance", "isBasedOn": "https://www.linkedin.com/pulse/building-statistical-arbitrage-system-r-top-nnsd-brian-costa-d1eke/"}</script>
+</head><body><header><div class="wrap"><nav aria-label="Main navigation"><a class="brand" href="/"><img class="mark" src="/assets/fa-logo.png" alt="" width="52" height="52"> FOUNDRY ADVISORS</a><div class="links"><a href="/#services">Services</a><a href="/#experience">Experience</a><a href="/#research">Research</a><a href="/publications/" aria-current="page">Publications</a><a href="/#contact">Contact</a></div></nav></div></header><main><article><div class="reading article-head"><a class="back" href="/publications/">← All publications</a><p class="eyebrow">Quantitative finance</p><h1>Building a Statistical Arbitrage System in R on Top of nnsd</h1><p class="subtitle">On combining econometrics, machine learning, and a high-performance C neural network server to trade currency pairs.</p><p class="byline">By Brian Costa · Originally published <time datetime="2026-04-10">April 10, 2026</time></p></div><div class="reading article-body"><img class="hero-image" src="images/cover.webp" alt="Building a Statistical Arbitrage System in R on Top of nnsd"><hr>
+<p>In a <a href="/publications/nnsd-neural-network-in-c-1989-2026/">previous article</a> I wrote about nnsd — a neural network server I have been maintaining since 1989. The first serious problem I ever pointed it at was forex. A trading house gave me 20 years of daily price data, I pointed a cluster of 386 machines at it, and after months of training I found something that worked well enough to sell.</p>
+<p>That was the mid-1990s. The result was good enough to sell to the firm that provided the data.</p>
+<p>I decided to revisit the problem properly — with richer data, a more rigorous statistical framework, and everything I have learned since. The result is a statistical arbitrage system written in R that uses nnsd as its machine learning backend.</p>
+<hr>
+<h2 id="the-problem-pairs-trading">The Problem: Pairs Trading</h2>
+<p>Not all forex pairs move independently. Some pairs of currency crosses are <em>cointegrated</em> — they share a long-run equilibrium relationship, and when the spread between them widens it tends to snap back. That tendency to revert is tradeable.</p>
+<p>The strategy is conceptually simple:</p>
+<ol type="1">
+<li>Find two currency crosses whose prices move together over time</li>
+<li>Model the spread between them as a mean-reverting process</li>
+<li>Go long the spread when it is unusually low, short when unusually high</li>
+<li>Exit when it reverts to the mean</li>
+</ol>
+<p>Simple to describe. Surprisingly hard to implement well.</p>
+<p>The difficulty is not the trading logic — it is everything that surrounds it. Which pairs are genuinely cointegrated and which are spuriously correlated? How fast does the spread revert? Is the relationship stable out-of-sample? Can a model improve on a naive z-score signal? These are the questions the system is designed to answer.</p>
+<hr>
+<h2 id="finding-pairs-the-statistics-of-cointegration">Finding Pairs: The Statistics of Cointegration</h2>
+<p>The system evaluates every combination of 31 liquid forex crosses — majors, crosses, and commodity pairs — and scores each candidate pair on five statistical metrics.</p>
+<p><strong>Augmented Dickey-Fuller test</strong> — the spread between two price series must be stationary. A non-stationary spread drifts rather than reverts, which makes it untradeable as a mean-reversion strategy. The ADF test checks whether a unit root is present. Low p-value means stationarity, which means the spread has a stable long-run mean to trade against.</p>
+<p><strong>Half-life</strong> — stationarity alone is not enough. A spread can be stationary but revert so slowly that the capital is tied up for months. Half-life measures how many days it takes for the spread to move halfway back to its mean, estimated by fitting an Ornstein-Uhlenbeck process to the data. The sweet spot is 5 to 20 days: fast enough for capital efficiency, slow enough to trade at daily resolution.</p>
+<p><strong>Hurst exponent</strong> — a complementary measure of mean-reversion tendency. A Hurst exponent below 0.5 indicates a mean-reverting process. Above 0.5 indicates trending behaviour. The system uses R/S analysis to compute it directly from the spread series.</p>
+<p><strong>Predictability R²</strong> — a simple OLS regression of tomorrow's z-score on today's lagged z-scores. This measures whether there is learnable structure beyond trivial mean-reversion. R² in the range 0.20 to 0.60 is the target: too low means noise, too high means the relationship is so linear that a neural network adds nothing over a simple rule.</p>
+<p><strong>Correlation</strong> — higher correlation between the two crosses means a better hedge. The position is long one cross and short the other, so correlation determines how cleanly the macro risk cancels.</p>
+<p>These five metrics are combined into a composite score, weighted by their predictive importance. The pair with the highest score that also passes an out-of-sample ADF validation becomes the trading pair. The OOS validation step is important: many pairs look cointegrated in-sample but the relationship breaks down on new data. The system filters these out.</p>
+<hr>
+<h2 id="the-feature-pipeline">The Feature Pipeline</h2>
+<p>Once a pair is selected, the feature engineering pipeline converts raw prices into a supervised learning problem.</p>
+<p><strong>Log-price spread</strong> — the spread is computed in log-price space: <code>log(p1) - β × log(p2)</code>, where β is estimated by OLS regression on the training window only. Using log prices makes the beta scale-invariant and economically meaningful. The beta is estimated once from training data and then applied forward — no look-ahead.</p>
+<p><strong>Rolling z-score</strong> — the log-price spread is converted to a rolling z-score over a 20-day window: <code>(spread - rolling_mean) / rolling_sd</code>. This gives a dimensionless signal naturally centred at zero with unit variance. A z-score of +2 means the spread is two standard deviations above its recent mean — a reversion signal.</p>
+<p><strong>Lagged feature matrix</strong> — the supervised learning input is a 10-day window of lagged z-scores. Each row contains today's z-score through z-score 9 days ago. The target variable is tomorrow's z-score (in regression mode) or its sign (in classification mode). The model learns from the history of the spread to predict its next move.</p>
+<p><strong>Derived features</strong> — three higher-order features capture dynamics that the raw lags miss: 5-day momentum (<code>z_t − z_{t-5}</code>), acceleration (the second derivative of the spread), and rolling volatility (the standard deviation of the lag window). Volatility in particular is useful for regime detection — during high-volatility periods, mean-reversion tends to be weaker.</p>
+<hr>
+<h2 id="two-models-one-interface">Two Models, One Interface</h2>
+<p>The system supports two interchangeable machine learning backends, selectable by a single configuration variable.</p>
+<p><strong>rpart</strong> — a local regression tree trained in-process. Fast, interpretable, no external dependencies. Useful as a baseline and for exploratory work. Trained with fine granularity settings (<code>cp=0.001</code>, <code>minsplit=10</code>) appropriate for small financial datasets.</p>
+<p><strong>nnsd</strong> — the neural network server. The same C server described in the companion article, now accessed over a REST API. The R client sends a training request and opens a TCP listener. The server spawns a background thread, trains the network asynchronously, and streams progress packets back to the client every four seconds — passes completed, mean squared error, direction accuracy, elapsed time. Training runs to a configurable timeout, then stops, saves weights, and sends a NETFINISHED packet.</p>
+<pre><code>R client                             nnsd server
+  |                                       |
+  |--- POST /api/networks/16/retrain ----&gt;|  (returns immediately)
+  |                                       |  [spawns training thread]
+  |&lt;-- STATS  passes=5000   MSE=0.24  ---|  (every 4 seconds)
+  |&lt;-- STATS  passes=12000  MSE=0.18  ---|
+  |&lt;-- STATS  passes=28000  MSE=0.12  ---|
+  |--- POST /api/networks/16/cancel -----&gt;|  (on timeout)
+  |&lt;-- NETFINISHED (weights saved)    ---|</code></pre>
+<p>The two backends share the same feature matrix, the same target variable, and the same backtesting logic. Swapping between them is one line of configuration. This separation was deliberate: the ML backend should be interchangeable, and the evaluation machinery should not depend on how the model was trained.</p>
+<p>For the neural network, input normalisation is handled automatically based on mode. In classification mode the target is binary {-1, +1} — natural for a tanh output neuron — and features are normalised to [-1, 1]. Normalisation parameters are saved alongside the model weights so that inference uses exactly the same scaling as training.</p>
+<hr>
+<h2 id="signal-generation-and-threshold-optimisation">Signal Generation and Threshold Optimisation</h2>
+<p>The model's raw output is a continuous score in [-1, +1]. A positive score means the model predicts the spread will be above its mean tomorrow; negative means below.</p>
+<p>Trading logic:</p>
+<ul>
+<li><code>pred &gt; threshold</code> → spread predicted high → sell ccy1, buy ccy2</li>
+<li><code>pred &lt; -threshold</code> → spread predicted low → buy ccy1, sell ccy2</li>
+</ul>
+<p>The confidence threshold is not fixed — it is optimised on the out-of-sample period. The system grid-searches thresholds from 0.0 to 0.8 and reports the return and trade count at each level. The threshold that maximises return becomes the operating threshold.</p>
+<p>A second hybrid strategy uses the z-score as an entry gate and the classifier as a quality filter. A trade is only taken when the spread exceeds a z-score threshold <em>and</em> the classifier confirms the reversion direction. This combination tends to reduce trade count while improving win rate — the z-score ensures there is a real deviation to trade, and the classifier filters out the false reversions.</p>
+<hr>
+<h2 id="backtesting-multi-leg-portfolio-accounting">Backtesting: Multi-Leg Portfolio Accounting</h2>
+<p>The backtester is more careful than most because forex crosses are not directly traded against USD. Each cross decomposes into two USD legs.</p>
+<p>Trading EURCAD means simultaneously buying or selling EUR and buying or selling CAD, each against USD. A position in EURCAD involves four currency balances: USD, EUR, CAD, and whatever intermediate currency the cross routes through. The backtester tracks all four separately, executes each leg at the daily closing cross-rate, and enforces balance constraints at each step. At the end of the test period all positions are unwound and converted to USD at exit prices.</p>
+<p>This matters. A simpler backtester that treats forex crosses as single instruments will produce unrealistic results, particularly when the two legs of the spread have different notional exposures.</p>
+<hr>
+<h2 id="position-sizing-kelly-criterion">Position Sizing: Kelly Criterion</h2>
+<p>The Kelly Criterion provides the theoretically optimal fraction of capital to risk on each trade:</p>
+<pre><code>f* = (b × p − (1 − p)) / b</code></pre>
+<p>Where <code>p</code> is the win probability, <code>q = 1 − p</code>, and <code>b</code> is the payoff ratio (average gain on winning trades divided by average loss on losing trades).</p>
+<p>The system estimates <code>p</code> and <code>b</code> from in-sample predictions, then blends that prior with a rolling window of out-of-sample results as trades accumulate. This Bayesian blending avoids the cold-start problem: the first OOS trade uses the in-sample estimate, and the estimate gradually shifts as observed performance diverges from the prior.</p>
+<p>A confidence scaling factor further modulates position size: high-confidence signals (large <code>|pred|</code>) receive a larger fraction than low-confidence ones.</p>
+<p>In practice, Kelly sizing has not consistently outperformed flat sizing on short OOS periods. With fewer than 50 trades, the estimates of <code>p</code> and <code>b</code> are too noisy for Kelly to add value. The implementation is complete and available, but disabled by default. With a longer data history and more trades it becomes more useful.</p>
+<hr>
+<h2 id="what-the-system-looks-like-in-practice">What the System Looks Like in Practice</h2>
+<p>A typical run on EURCAD / AUDJPY with a 13-month training window and 2-month OOS period:</p>
+<ul>
+<li>Z-score baseline (entry_z = 1.5): 12 trades, +4.2% return</li>
+<li>nnsd classifier (conf = 0.3): 18 trades, +6.8% return</li>
+<li>Classifier-filtered z-score (entry_z = 1.0, conf = 0.2): 9 trades, +5.1% return</li>
+</ul>
+<p>The neural network consistently improves on the z-score baseline, particularly by reducing the number of false entries — cases where the spread is wide but continues to widen before reverting.</p>
+<hr>
+<h2 id="whats-next">What's Next</h2>
+<p><strong>Walk-forward validation</strong> — the current pipeline trains on a fixed window and tests on a fixed OOS period. A proper walk-forward test would retrain the model on a rolling basis as new data arrives, producing a more realistic estimate of live performance. The infrastructure for this exists; it needs to be wired into a loop.</p>
+<p><strong>Regime detection</strong> — the spread volatility feature already captures some regime information, but a more explicit regime model — detecting high-volatility vs. low-volatility periods and adjusting position sizing accordingly — would improve robustness.</p>
+<p><strong>More pairs simultaneously</strong> — the current system trades one pair at a time. A portfolio of uncorrelated stat-arb pairs would smooth the return profile and improve capital utilisation. The pair evaluation and backtesting infrastructure already supports this; the main work is in portfolio-level position sizing.</p>
+<p><strong>Transaction costs</strong> — the current backtester ignores bid-ask spreads and slippage. For a daily-resolution strategy with modest trade frequency these are small but non-zero. Adding realistic cost estimates would give a more honest picture of live performance.</p>
+<hr>
+<h2 id="on-the-combination">On the Combination</h2>
+<p>nnsd is a purpose-built neural network training and inference server — pure C, compiled with full AVX2 optimisation, exposing a clean REST API. The C code has no idea what a z-score is or what cointegration means. It receives a matrix of floating-point numbers, learns a function, and returns predictions. The R code has no idea how the neural network is implemented — it sends requests and reads results over HTTP.</p>
+<p>That separation is the point. nnsd solves the supervised learning problem with the performance and control that only a native implementation provides. The R framework solves the econometrics and trading logic problem. Neither needs to know about the internals of the other.</p>
+<p>nnsd was designed from the start as a general-purpose function approximator. Pointed at a different problem, in a different language, over a different network protocol, it performs exactly as intended.</p>
+<hr>
+<p><em>The source code for this project is available at <a href="https://github.com/costab06/forex_stat_arb">github.com/costab06/forex_stat_arb</a>. The nnsd server it depends on is described in a <a href="/publications/nnsd-neural-network-in-c-1989-2026/">companion article</a>.</em></p>
+<p class="original"><a href="https://www.linkedin.com/pulse/building-statistical-arbitrage-system-r-top-nnsd-brian-costa-d1eke/">Originally published on LinkedIn</a>. Republished on the Foundry Advisors website on <time datetime="2026-12-19">December 19, 2026</time>.</p></div></article></main><footer><div class="wrap">© 2026 Foundry Advisors · <a href="/publications/">Publications</a> · <a href="https://github.com/costab06">GitHub</a> · <a href="https://foundryadvisors.substack.com/">Substack</a></div></footer></body></html>

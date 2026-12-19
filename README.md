@@ -13,4 +13,4 @@ To add a publication:
 4. Add the canonical article URL to `sitemap.xml`.
 5. Check image paths, links, and mobile readability, then commit and push. Keep the original manuscript and full-resolution assets in your own archive.
 
-The first nine articles were recovered from the author's original manuscripts. Exact original dates for the LinkedIn and Substack articles were not established at migration; those pages record the website publication date and original platform.
+The articles were recovered from the author’s original manuscripts, including the statistical-arbitrage manuscript and image from the public project repository. Verified LinkedIn and Medium original publication dates are included; the original Substack date remains unconfirmed. NNSD uses the updated manuscript supplied by the author. Cross-links to locally hosted articles are internal; links to articles not yet migrated retain their original destinations.
