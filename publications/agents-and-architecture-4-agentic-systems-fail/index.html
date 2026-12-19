@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Agents &amp; Architecture, Part IV: What the Research Says About How Agentic Systems Fail — Brian Costa | Foundry Advisors</title>
+<meta name="description" content="A research survey of failure modes in multi-agent systems and implications for reliable architecture.">
+<meta name="robots" content="index,follow,max-image-preview:large">
+<link rel="canonical" href="https://foundry-advisors.com/publications/agents-and-architecture-4-agentic-systems-fail/">
+<meta property="og:type" content="article"><meta property="og:site_name" content="Foundry Advisors">
+<meta property="og:title" content="Agents &amp; Architecture, Part IV: What the Research Says About How Agentic Systems Fail — Brian Costa"><meta property="og:description" content="A research survey of failure modes in multi-agent systems and implications for reliable architecture."><meta property="og:url" content="https://foundry-advisors.com/publications/agents-and-architecture-4-agentic-systems-fail/"><meta property="og:image" content="https://foundry-advisors.com/publications/agents-and-architecture-4-agentic-systems-fail/images/cover.webp">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="Agents &amp; Architecture, Part IV: What the Research Says About How Agentic Systems Fail — Brian Costa"><meta name="twitter:description" content="A research survey of failure modes in multi-agent systems and implications for reliable architecture."><meta name="twitter:image" content="https://foundry-advisors.com/publications/agents-and-architecture-4-agentic-systems-fail/images/cover.webp">
+<link rel="icon" href="/assets/fa-logo.png" type="image/png"><link rel="stylesheet" href="/publications/publications.css">
+<meta name="author" content="Brian Costa">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "What the Research Says About How Agentic Systems Fail", "description": "A research survey of failure modes in multi-agent systems and implications for reliable architecture.", "author": {"@type": "Person", "name": "Brian Costa", "url": "https://foundry-advisors.com/#experience"}, "publisher": {"@type": "Organization", "name": "Foundry Advisors", "url": "https://foundry-advisors.com/"}, "mainEntityOfPage": "https://foundry-advisors.com/publications/agents-and-architecture-4-agentic-systems-fail/", "url": "https://foundry-advisors.com/publications/agents-and-architecture-4-agentic-systems-fail/", "image": "https://foundry-advisors.com/publications/agents-and-architecture-4-agentic-systems-fail/images/cover.webp", "datePublished": "2026-12-19", "dateModified": "2026-12-19", "articleSection": "AI & software architecture", "isBasedOn": "https://www.linkedin.com/pulse/what-research-says-how-agentic-systems-fail-brian-costa-nkcje/"}</script>
+</head><body><header><div class="wrap"><nav aria-label="Main navigation"><a class="brand" href="/"><img class="mark" src="/assets/fa-logo.png" alt="" width="52" height="52"> FOUNDRY ADVISORS</a><div class="links"><a href="/#services">Services</a><a href="/#experience">Experience</a><a href="/#research">Research</a><a href="/publications/" aria-current="page">Publications</a><a href="/#contact">Contact</a></div></nav></div></header><main><article><div class="reading article-head"><a class="back" href="/publications/">← All publications</a><p class="eyebrow">Agents &amp; Architecture · Part IV</p><h1>What the Research Says About How Agentic Systems Fail</h1><p class="subtitle">A research survey of failure modes in multi-agent systems and implications for reliable architecture.</p><p class="byline">By Brian Costa · Originally published on LinkedIn</p></div><div class="reading article-body"><img class="hero-image" src="images/cover.webp" alt="What the Research Says About How Agentic Systems Fail"><p>The quote, "If I have seen further, it is by standing on the shoulders of giants" is most famously attributed to the 17th-century English physicist and mathematician <strong>Sir Isaac Newton</strong> — though the sentiment goes back further, to Bernard of Chartres in the 12th century. This piece offers a set of those shoulders — the research that should inform anyone architecting reliable production agentic systems. No one invents this stuff from scratch. History doesn't repeat itself, but it sure does rhyme.</p>
+<p>In Part III we established vocabulary — now we use it. The field of distributed computing has been accumulating research on failure modes for decades — much of it hard-won from production disasters. What is relatively new is research specifically focused on multi-agent LLM systems: how they fail, why they fail, and what that means for anyone trying to build one that is actually reliable. This installment surveys that research. Not exhaustively — that would be a dissertation — but enough to ground the architectural decisions we will walk through in Part V.</p>
+<hr>
+<h2 id="the-fundamental-reference-why-do-multi-agent-llm-systems-fail">The Fundamental Reference: Why Do Multi-Agent LLM Systems Fail?</h2>
+<p>The most rigorous empirical study of this question to date is:</p>
+<blockquote>
+<p>Cemri, M., Pan, M. Z., Yang, S., et al. (2025). <em>Why Do Multi-Agent LLM Systems Fail?</em> arXiv. <a href="https://arxiv.org/abs/2503.13657">https://arxiv.org/abs/2503.13657</a></p>
+</blockquote>
+<p>This paper is worth reading in full. The researchers analyzed over 1,600 annotated execution traces across seven popular multi-agent frameworks, using six expert human annotators. The result is <strong>MAST</strong> — the Multi-Agent System Failure Taxonomy — the first empirically grounded classification of how these systems actually break. MAST gives us a shared language for discussing these failures — which is exactly why it belongs at the start of this discussion.</p>
+<p>They found <strong>14 distinct failure modes</strong>, organized into three categories:</p>
+<h3 id="category-1-specification-issues">Category 1: Specification Issues</h3>
+<p>Failures arising from how the system is designed and described before it ever runs.</p>
+<ul>
+<li>Poorly defined agent roles and responsibilities</li>
+<li>Unclear or contradictory task specifications</li>
+<li>Inadequate definition of constraints</li>
+<li>Poor conversation management design</li>
+</ul>
+<p>These are architecture and design failures — the system was doomed before the first token was generated. They are also the most preventable.</p>
+<h3 id="category-2-inter-agent-misalignment">Category 2: Inter-Agent Misalignment</h3>
+<p>Failures that emerge from how agents communicate and coordinate with each other.</p>
+<ul>
+<li>Agents operating on conflicting assumptions</li>
+<li>Information lost or corrupted in transit between agents</li>
+<li>Agents disagreeing about the state of the world</li>
+<li>Role confusion — agents taking actions outside their designated scope</li>
+</ul>
+<p>This category maps directly onto the distributed computing failure modes we discussed in Part III. Partial failures, message delivery issues, and shared state inconsistencies all show up here — just wearing different clothes.</p>
+<h3 id="category-3-task-verification">Category 3: Task Verification</h3>
+<p>Failures in how the system determines whether work is complete and correct.</p>
+<ul>
+<li>No mechanism to verify that an agent's output is valid before passing it downstream</li>
+<li>Circular dependencies where no agent can validate the final result</li>
+<li>Silent failures — the system produces an answer with no indication that something went wrong</li>
+</ul>
+<p>The third category is the most dangerous in financial systems. A silent failure that produces a confident but wrong answer is worse than a failure that stops the pipeline.</p>
+<h3 id="what-mast-means-in-practice">What MAST Means in Practice</h3>
+<p>The paper's conclusion is sobering: the identified failures "require more sophisticated solutions" than current architectures provide. Across GPT-4, Claude 3, and other frontier models, the failure patterns were consistent regardless of which LLM was doing the work. This is not a model quality problem. It is a systems architecture problem — which is a useful finding. The architecture you build today does not become obsolete just because a better model ships tomorrow.</p>
+<hr>
+<h2 id="byzantine-fault-tolerance-applied-to-multi-agent-systems">Byzantine Fault Tolerance Applied to Multi-Agent Systems</h2>
+<p>A second paper brings classical distributed systems theory directly to bear on the agentic problem:</p>
+<blockquote>
+<p><em>Rethinking the Reliability of Multi-Agent Systems: A Perspective from Byzantine Fault Tolerance</em>. (2025). arXiv. <a href="https://arxiv.org/abs/2511.10400">https://arxiv.org/abs/2511.10400</a></p>
+</blockquote>
+<p>Byzantine fault tolerance is one of the oldest problems in distributed computing. The original Byzantine Generals Problem, posed by Lamport, Shostak, and Pease in 1982, asks: how do you reach consensus in a distributed system when some of the participants may be actively sending incorrect information — not just failing, but lying?</p>
+<p>The relevance to LLM agents is obvious. An LLM agent can hallucinate. It can return a confident, well-formatted, completely wrong answer. From the perspective of the system receiving that answer, this is indistinguishable from a Byzantine fault. The agent did not crash. It responded. It just responded incorrectly.</p>
+<p>This paper finds that LLM-based agents demonstrate stronger skepticism when processing erroneous message flows than traditional rule-based agents, which is encouraging. But skepticism alone is not a fault-tolerance strategy. The paper's contribution is in framing the question correctly: in a multi-agent system, you must assume that any agent can produce a Byzantine output and design accordingly.</p>
+<hr>
+<h2 id="towards-a-science-of-ai-agent-reliability">Towards a Science of AI Agent Reliability</h2>
+<p>The most practically grounded recent survey is:</p>
+<blockquote>
+<p><em>Towards a Science of AI Agent Reliability</em>. (2026). arXiv. <a href="https://arxiv.org/abs/2602.16666">https://arxiv.org/abs/2602.16666</a></p>
+</blockquote>
+<p>This paper catalogs real-world production failures including an AI assistant deleting a production database, an agent making unauthorized purchases, and a government chatbot providing illegal advice. The pattern across all cases: agents that performed well in internal evaluation displayed unreliable behavior in production deployment.</p>
+<p>The gap between benchmark performance and production reliability is the central theme — and it is precisely the gap between the TradingAgents research implementation we examined in Part II and a system you would trust with real capital. Strong benchmark numbers do not predict production behavior. This is not a new lesson. It is the same lesson the distributed computing community learned with every generation of new technology.</p>
+<hr>
+<h2 id="the-challenge-survey-open-problems-in-multi-agent-llm-systems">The Challenge Survey: Open Problems in Multi-Agent LLM Systems</h2>
+<p>For a broader view of where the field currently stands:</p>
+<blockquote>
+<p>Han, T., et al. (2024). <em>LLM Multi-Agent Systems: Challenges and Open Problems</em>. arXiv. <a href="https://arxiv.org/abs/2402.03578">https://arxiv.org/abs/2402.03578</a></p>
+</blockquote>
+<p>This survey covers planning, memory management, coordination, and the specific challenges that emerge when multiple LLM agents share state. Notably, it identifies shared state management — how agents maintain a consistent view of the world — as one of the hardest unsolved problems in the field. It is less focused on failure modes and more focused on what remains unsolved, which is useful context for understanding why the architectural choices in our system are not obvious ones.</p>
+<hr>
+<h2 id="error-cascades-when-small-mistakes-become-system-level-failures">Error Cascades: When Small Mistakes Become System-Level Failures</h2>
+<p>One of the more striking recent findings concerns what happens to errors as they move through a pipeline:</p>
+<blockquote>
+<p><em>From Spark to Fire: Modeling and Mitigating Error Cascades in LLM-Based Multi-Agent Collaboration</em>. (2026). arXiv. <a href="https://arxiv.org/abs/2603.04474">https://arxiv.org/abs/2603.04474</a></p>
+</blockquote>
+<p>In a multi-agent system, minor inaccuracies do not stay minor. They propagate through message dependencies, get incorporated into downstream context, and can solidify into system-wide false consensus. The paper identifies three distinct vulnerability patterns: <strong>cascade amplification</strong> (errors grow as they pass between agents), <strong>topological sensitivity</strong> (some graph structures are inherently more failure-prone than others), and <strong>consensus inertia</strong> (once a wrong answer has been agreed upon, agents stop questioning it).</p>
+<p>The financial analogy is not subtle. A miscalculated position that propagates through risk, compliance, and reporting agents without being caught is precisely this failure mode. Checkpointing and dead letter queues are not gold-plating — they are the direct architectural response to cascade amplification.</p>
+<hr>
+<h2 id="what-this-means-for-what-we-are-building">What This Means for What We Are Building</h2>
+<p>Reading across these papers, a consistent picture emerges. Multi-agent LLM systems fail in ways that are:</p>
+<ol type="1">
+<li><strong>Predictable</strong> — the failure modes are not random. They cluster into the same categories: design, coordination, and verification. These can be anticipated and defended against.</li>
+<li><strong>Architecture-dependent</strong> — the LLM model used matters less than how the system is structured around it. The same frontier model fails differently in a well-architected system vs. a poorly architected one.</li>
+<li><strong>Production-specific</strong> — failures that do not appear in benchmarks appear in production. The only way to know how a system fails is to run it under production conditions and observe it.</li>
+</ol>
+<p>The system we have built is a direct response to these findings. In Part V, we walk through the specific architectural decisions — the event bus, idempotency guarantees, checkpointing, the dead letter queue — and map each one directly to the failure modes identified in this research. The goal has always been to show that these are not arbitrary choices. They are answers to documented problems.</p>
+<hr>
+<h2 id="further-reading">Further Reading</h2>
+<p><strong>The MAST taxonomy — the primary reference for this article:</strong></p>
+<ul>
+<li><a href="https://arxiv.org/abs/2503.13657">Why Do Multi-Agent LLM Systems Fail? — Cemri et al. (2025)</a></li>
+</ul>
+<p><strong>Byzantine fault tolerance applied to agentic systems:</strong></p>
+<ul>
+<li><a href="https://arxiv.org/abs/2511.10400">Rethinking the Reliability of Multi-Agent Systems: A Perspective from Byzantine Fault Tolerance (2025)</a></li>
+<li>The original Byzantine Generals Problem: Lamport, L., Shostak, R., &amp; Pease, M. (1982). The Byzantine Generals Problem. <em>ACM Transactions on Programming Languages and Systems</em>, 4(3), 382–401.</li>
+</ul>
+<p><strong>Production reliability:</strong></p>
+<ul>
+<li><a href="https://arxiv.org/abs/2602.16666">Towards a Science of AI Agent Reliability (2026)</a></li>
+</ul>
+<p><strong>The broader challenge landscape:</strong></p>
+<ul>
+<li><a href="https://arxiv.org/abs/2402.03578">LLM Multi-Agent Systems: Challenges and Open Problems — Han et al. (2024)</a></li>
+</ul>
+<p><strong>Error cascade propagation:</strong></p>
+<ul>
+<li><a href="https://arxiv.org/abs/2603.04474">From Spark to Fire: Modeling and Mitigating Error Cascades in LLM-Based Multi-Agent Collaboration (2026)</a></li>
+</ul>
+<p><strong>The foundational distributed systems text that bridges classical theory to modern systems:</strong></p>
+<ul>
+<li>[Designing Data-Intensive Applications — Martin Kleppmann</li>
+<li>](<a href="https://www.amazon.com/Designing-Data-Intensive-Applications-Reliable-Maintainable/dp/1449373321">https://www.amazon.com/Designing-Data-Intensive-Applications-Reliable-Maintainable/dp/1449373321</a>)</li>
+</ul>
+<h3 id="the-full-series">The Full Series</h3>
+<p><a href="/publications/agents-and-architecture-6-agent-failure-observability/">Part VI - When Agents Fail: Exceptions, Checkpoints, Safe Defaults, and Observability</a></p>
+<p><a href="/publications/agents-and-architecture-5-infrastructure-layer/">Part V - Building It Right: The Infrastructure Layer</a></p>
+<p><a href="/publications/agents-and-architecture-4-agentic-systems-fail/">Part IV - What the Research Says About How Agentic Systems Fail: What the Research Says About How Agentic Systems Fail</a></p>
+<p><a href="/publications/agents-and-architecture-3-distributed-computing-concepts/">Part III - Words Matter: Understanding Distributed Computing Concepts</a></p>
+<p><a href="/publications/agents-and-architecture-2-trading-agents/">Part II - From Research to Production: Why Your Trading Agents Aren't Ready Yet</a></p>
+<p><a href="/publications/agents-and-architecture-1-agents-architecture-hard-problems/">Part I - Agents and Architecture: The Hard Problems Don't Go Away</a></p>
+<hr>
+<p>#SoftwareEngineering #DistributedSystems #AI #AgenticAI #TechLeadership #SoftwareArchitecture #FinTech</p>
+<p class="original"><a href="https://www.linkedin.com/pulse/what-research-says-how-agentic-systems-fail-brian-costa-nkcje/">Originally published on LinkedIn</a>. Republished on the Foundry Advisors website on <time datetime="2026-12-19">December 19, 2026</time>.</p><nav class="series-nav" aria-label="Series navigation"><a href="/publications/agents-and-architecture-3-distributed-computing-concepts/">← Part III: Words Matter: Understanding Distributed Computing Concepts</a><a href="/publications/agents-and-architecture-5-infrastructure-layer/">Part V: Building It Right: The Infrastructure Layer →</a></nav></div></article></main><footer><div class="wrap">© 2026 Foundry Advisors · <a href="/publications/">Publications</a> · <a href="https://github.com/costab06">GitHub</a> · <a href="https://foundryadvisors.substack.com/">Substack</a></div></footer></body></html>

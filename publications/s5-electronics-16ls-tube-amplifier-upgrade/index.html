@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Upgrading the S-5 Electronics 16LS Push-Pull Tube Amplifier — Brian Costa | Foundry Advisors</title>
+<meta name="description" content="A practical guide to diagnosing, simulating, and improving a classic 6005/6AQ5 push-pull kit amplifier.">
+<meta name="robots" content="index,follow,max-image-preview:large">
+<link rel="canonical" href="https://foundry-advisors.com/publications/s5-electronics-16ls-tube-amplifier-upgrade/">
+<meta property="og:type" content="article"><meta property="og:site_name" content="Foundry Advisors">
+<meta property="og:title" content="Upgrading the S-5 Electronics 16LS Push-Pull Tube Amplifier — Brian Costa"><meta property="og:description" content="A practical guide to diagnosing, simulating, and improving a classic 6005/6AQ5 push-pull kit amplifier."><meta property="og:url" content="https://foundry-advisors.com/publications/s5-electronics-16ls-tube-amplifier-upgrade/"><meta property="og:image" content="https://foundry-advisors.com/publications/s5-electronics-16ls-tube-amplifier-upgrade/images/cover.webp">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="Upgrading the S-5 Electronics 16LS Push-Pull Tube Amplifier — Brian Costa"><meta name="twitter:description" content="A practical guide to diagnosing, simulating, and improving a classic 6005/6AQ5 push-pull kit amplifier."><meta name="twitter:image" content="https://foundry-advisors.com/publications/s5-electronics-16ls-tube-amplifier-upgrade/images/cover.webp">
+<link rel="icon" href="/assets/fa-logo.png" type="image/png"><link rel="stylesheet" href="/publications/publications.css">
+<meta name="author" content="Brian Costa">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "Upgrading the S-5 Electronics 16LS Push-Pull Tube Amplifier", "description": "A practical guide to diagnosing, simulating, and improving a classic 6005/6AQ5 push-pull kit amplifier.", "author": {"@type": "Person", "name": "Brian Costa", "url": "https://foundry-advisors.com/#experience"}, "publisher": {"@type": "Organization", "name": "Foundry Advisors", "url": "https://foundry-advisors.com/"}, "mainEntityOfPage": "https://foundry-advisors.com/publications/s5-electronics-16ls-tube-amplifier-upgrade/", "url": "https://foundry-advisors.com/publications/s5-electronics-16ls-tube-amplifier-upgrade/", "image": "https://foundry-advisors.com/publications/s5-electronics-16ls-tube-amplifier-upgrade/images/cover.webp", "datePublished": "2026-05-22", "dateModified": "2026-12-19", "articleSection": "Engineering & electronics", "isBasedOn": "https://medium.com/@costab06/upgrading-the-s-5-electronics-16ls-push-pull-tube-amplifier-58741eaedff0"}</script>
+</head><body><header><div class="wrap"><nav aria-label="Main navigation"><a class="brand" href="/"><img class="mark" src="/assets/fa-logo.png" alt="" width="52" height="52"> FOUNDRY ADVISORS</a><div class="links"><a href="/#services">Services</a><a href="/#experience">Experience</a><a href="/#research">Research</a><a href="/publications/" aria-current="page">Publications</a><a href="/#contact">Contact</a></div></nav></div></header><main><article><div class="reading article-head"><a class="back" href="/publications/">← All publications</a><p class="eyebrow">Engineering &amp; electronics</p><h1>Upgrading the S-5 Electronics 16LS Push-Pull Tube Amplifier</h1><p class="subtitle">A practical guide to diagnosing, simulating, and improving a classic 6005/6AQ5 push-pull kit amplifier.</p><p class="byline">By Brian Costa · Originally published <time datetime="2026-05-22">May 22, 2026</time></p></div><div class="reading article-body"><img class="hero-image" src="images/cover.webp" alt="Upgrading the S-5 Electronics 16LS Push-Pull Tube Amplifier"><p><em>A practical guide to diagnosing, simulating, and improving a classic 6005/6AQ5 push-pull kit amplifier</em></p>
+<hr>
+<h2 id="introduction">Introduction</h2>
+<p>About a million years ago I bought the S-5 Electronics 16LS push-pull stereo tube amplifier kit. The 16LS was built around a capable tube complement: the 5670W dual triode for input and phase splitting, and the 6005/6AQ5 output pentode. This design was the follow-on to the fairly famous S-5 K12 amps. The S-5 K12 was my introduction to tube amp kits, and because it was so straightforward a design and assembly process, and because the finished product sounded so good, it became one of the best-selling kits ever.</p>
+<p>The K12s used a compactron tube (a triode and a pentode in each envelope), keeping the parts count and the cost low. They were a real joy to assemble. I built three of them — one for myself and two as gifts — and they sounded great, so when I saw that the 16LS was available I took the plunge and bought it with the tone control add-on board.</p>
+<p>Unfortunately, there were issues in the design of the 16LS that many builders have written about. It didn't sound great. It lacked bass, and the midrange was muddy. It didn't test well either. It had high distortion and the SPL wasn't flat - some frequencies were exaggerated and others low. Lots of opinions were voiced on the internet about the causes. I had the amp sitting in a box for a long time and recently decided I could fix it. The tubes — the 5670W driver and phase splitter and the 6005 output — are capable, rugged, and affordable. They were worth keeping. Everything else was open for redesign.</p>
+<hr>
+<h2 id="what-was-wrong">What Was Wrong</h2>
+<p>There were two root problems: the output transformers were not very high quality, and the power supply transformer was undersized for the current draw of eleven tubes. It ran dangerously hot — literally melting the varnish on the transformer laminations. I suspect many of the original circuit choices were made to reduce current draw to keep this transformer alive, and those compromises cascaded through the entire signal chain resulting in a poor performing amp.</p>
+<p>The output tubes were biased cold, producing crossover distortion audible at typical listening levels. The output transformers severely limited frequency response, rolling off both ends of the audio band. The NFB (negative feedback) circuit, which should have reduced distortion and tightened the bass, was essentially non-functional — the feedback resistor value provided so little loop gain it was decorative. The tone controls operated at frequencies well outside the audio band, making them useless regardless of where you set the knobs.</p>
+<p>Replacing the power transformer was the first step and unlocked everything else. A larger toroidal unit was chosen to keep the retrofit cost reasonable. The new transformer delivers higher B+ voltage, which required replacing the power supply smoothing capacitors. Swapping the output transformers for Hammond 1615A units extended the frequency response and also enabled ultralinear connection of the output tubes via the 40% taps on the primary windings — a meaningful improvement over the stock pentode connection. With those two components replaced, the rest of the redesign focused on properly optimizing the operating points for the 5670W and 6005 tubes.</p>
+<hr>
+<h2 id="how-i-approached-it">How I Approached It</h2>
+<p>Getting the operating points right required SPICE simulation. I modeled both tubes using published behavioral models, built the circuit in KiCad 9, and used ngspice to run DC operating point and AC frequency response simulations. Results were verified against real circuit measurements — plate voltages, cathode voltages, output level — using a digital oscilloscope and a resistor substitution box for the NFB optimization. Final frequency response and distortion were confirmed with REW (Room EQ Wizard) using a Behringer UCA202 as the test interface.</p>
+<p>The original input and phase splitter stages were direct-coupled — a topology that forces both 5670W triode sections to share a single compromised operating point. Converting to capacitor coupling allowed each section to be independently biased for its role. The same simulation-and-verify process was applied to the output stage bias, the NFB network, and the Baxandall tone control.</p>
+<p>Both tubes were modeled using published behavioral SPICE subcircuits. Briefly:</p>
+<ul>
+<li><strong>5670W triode:</strong> Koren model with parameters μ = 40.9, Kg = 825, Kp = 126, Kvb = 708, ex = 1.71</li>
+<li><strong>6AQ5/6005 pentode:</strong> E-source formulation with separate clamping networks for plate, screen, and grid; includes inter-electrode capacitances (Cgk = 8pF, Cgs = 4pF, Cgp = 0.4pF, Cpk = 8.5pF)</li>
+<li><strong>Output transformer:</strong> Modeled using a Hammond 1650R subcircuit as a proxy — the 1615A shares the same 5000Ω primary impedance. The signal chain optimization is not sensitive to this substitution; the transformer model primarily affects the frequency extremes.</li>
+<li><strong>Potentiometers:</strong> Two-resistor subcircuit with a SET parameter to position the wiper</li>
+</ul>
+<p>Full SPICE models and the KiCad project are available if you reach out to me.</p>
+<hr>
+<h2 id="the-rebuilt-circuit">The Rebuilt Circuit</h2>
+<h3 id="topology">Topology</h3>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable data table"><table>
+<thead>
+<tr class="header">
+<th>Stage</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Input stage</td>
+<td>5670W triode section 1 — common-cathode gain stage, capacitor-coupled</td>
+</tr>
+<tr class="even">
+<td>Phase splitter</td>
+<td>5670W triode section 2 — cathodyne (concertina) splitter</td>
+</tr>
+<tr class="odd">
+<td>Output stage</td>
+<td>4× 6005/6AQ5 per channel, push-pull class AB, ultralinear</td>
+</tr>
+<tr class="even">
+<td>Output transformer</td>
+<td>Hammond 1615A — 5000Ω CT primary, 4Ω/8Ω secondary</td>
+</tr>
+<tr class="odd">
+<td>Tone control</td>
+<td>Passive Baxandall 2-band driving a 5670W gain stage</td>
+</tr>
+<tr class="even">
+<td>Power supply</td>
+<td>Toroidal mains transformer, CRCR filtered; ~263–270V output stage, ~250V driver</td>
+</tr>
+</tbody>
+</table>
+</div><p>This combination yielded approximately <strong>12.5 watts per channel</strong> — measured at the onset of clipping into an 8Ω resistive load. That's enough to be uncomfortably loud in a normal bedroom with moderately efficient speakers.</p>
+<h3 id="input-stage-and-phase-splitter">Input Stage and Phase Splitter</h3>
+<p>The first triode section of the 5670W operates as a common-cathode voltage amplifier. The cathode resistor is unbypassed, providing local feedback that improves linearity at the cost of some gain — a worthwhile trade in a preamp stage. The second section is a cathodyne phase splitter: a single-tube circuit that produces two equal and opposite signals to drive the push-pull output stage. The cathodyne is simple and, when properly biased, well-balanced.</p>
+<p>Operating points confirmed by in-circuit measurement:</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable data table"><table>
+<thead>
+<tr class="header">
+<th>Parameter</th>
+<th>Input Stage (section 1)</th>
+<th>Cathodyne (section 2)</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Plate voltage</td>
+<td>160V</td>
+<td>169V</td>
+</tr>
+<tr class="even">
+<td>Cathode voltage</td>
+<td>1.91V</td>
+<td>81V</td>
+</tr>
+<tr class="odd">
+<td>Grid voltage</td>
+<td>—</td>
+<td>78V</td>
+</tr>
+<tr class="even">
+<td>Rk</td>
+<td>220Ω (unbypassed)</td>
+<td>—</td>
+</tr>
+</tbody>
+</table>
+</div><h3 id="output-stage">Output Stage</h3>
+<p>All four output tubes per channel share a single cathode resistor. At idle:</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable data table"><table>
+<thead>
+<tr class="header">
+<th>Parameter</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Rk</td>
+<td>100Ω 10W wirewound</td>
+</tr>
+<tr class="even">
+<td>Vk</td>
+<td>14.6V</td>
+</tr>
+<tr class="odd">
+<td>Ip/tube</td>
+<td>~36.5mA</td>
+</tr>
+<tr class="even">
+<td>Pa/tube</td>
+<td>~9.5W (79% of 12W max)</td>
+</tr>
+</tbody>
+</table>
+</div><p>This places the output stage solidly in class AB — enough idle current to eliminate crossover distortion without approaching the tubes' dissipation limit. Use the <strong>8Ω secondary tap</strong> with 8Ω nominal speakers; the 4Ω tap is available but the 8Ω tap gives noticeably better bass tightness with a correct impedance match.</p>
+<h3 id="ultralinear-connection">Ultralinear Connection</h3>
+<p>The Hammond 1615A is wound with ultralinear taps at 40% of each half-primary. In ultralinear mode the screen grids see a fraction of the signal across the primary winding, creating local feedback within each output tube. This reduces distortion and output impedance compared to pure pentode operation while delivering more power than triode connection — a good compromise for a small push-pull amplifier. Screen stopper resistors (one 1kΩ shared between each tube pair — upper pair and lower pair per channel) suppress parasitic oscillation.</p>
+<h3 id="nfb-circuit">NFB Circuit</h3>
+<p>Global negative feedback is taken from the 8Ω secondary tap of the output transformer back to the cathode of the first 5670W input stage. Open-loop gain was measured at A = 8 using a resistor substitution box; a feedback resistor of <strong>Rfb = 1.5kΩ</strong> gives approximately 6dB of feedback. A <strong>1.5nF</strong> compensation capacitor across Rfb controls the high-frequency rolloff. Square wave testing showed clean leading-edge behavior with only a small "cat's whisker" overshoot, well above the audio band and not audible.</p>
+<h3 id="tone-control-stage">Tone Control Stage</h3>
+<p>The tone control uses a passive 2-band Baxandall network — bass and treble — followed by a 5670W triode gain stage to recover the network's ~21dB of insertion loss. The result is close to unity gain through the midrange with a flat response across the audio band when the pots are centered.</p>
+<p>The tone stage 5670W runs from its own dropped supply rail. Operating point confirmed by measurement:</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable data table"><table>
+<thead>
+<tr class="header">
+<th>Parameter</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>R1 (B+ dropping resistor)</td>
+<td>33kΩ, 0.5W</td>
+</tr>
+<tr class="even">
+<td>B+ before R1</td>
+<td>~252V</td>
+</tr>
+<tr class="odd">
+<td>B+ after R1</td>
+<td>~189V</td>
+</tr>
+<tr class="even">
+<td>Plate voltage</td>
+<td>~168V</td>
+</tr>
+<tr class="odd">
+<td>Cathode voltage</td>
+<td>~4V</td>
+</tr>
+<tr class="even">
+<td>Plate current</td>
+<td>~1.85mA</td>
+</tr>
+<tr class="odd">
+<td>Plate dissipation</td>
+<td>~300mW (20% of 1.5W max)</td>
+</tr>
+</tbody>
+</table>
+</div><p>The tone network capacitor values were established by AC simulation with the pots centered:</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable data table"><table>
+<thead>
+<tr class="header">
+<th>Ref</th>
+<th>Value</th>
+<th>Role</th>
+<th>Turnover frequency</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>C10</td>
+<td>4.7nF</td>
+<td>Bass pole</td>
+<td>68Hz</td>
+</tr>
+<tr class="even">
+<td>C8</td>
+<td>1.5nF</td>
+<td>Bass shelf</td>
+<td>212Hz</td>
+</tr>
+<tr class="odd">
+<td>C9</td>
+<td>100pF</td>
+<td>Treble shelf</td>
+<td>72kHz</td>
+</tr>
+<tr class="even">
+<td>C11</td>
+<td>470pF</td>
+<td>Treble pole</td>
+<td>15.4kHz</td>
+</tr>
+</tbody>
+</table>
+</div><p>C10 and C8 connect to the bass pot. C9 and C11 connect to R8 (22kΩ treble fixed resistor). With pots centered the response is flat from 20Hz to 1kHz and −3dB at 20kHz — standard audio bandwidth. The treble control provides boost in the top octave to compensate if needed.</p>
+<hr>
+<h2 id="measurements">Measurements</h2>
+<p>Test measurements aren't what you actually hear, but they validate the simulation and confirm the amp was built correctly. In this case the measured results are consistent with the simulation predictions, so nothing went terribly wrong when I built it.</p>
+<h3 id="test-setup">Test Setup</h3>
+<p>Behringer UCA202 external DAC with loopback calibration establishes the baseline for the test jig. REW generates a sweep from 20Hz to 20kHz via the DAC outputs. Two 8Ω power resistors provide a linear load at the amplifier output; tapped connections from the resistors return the signal to the DAC input for REW to process.</p>
+<h3 id="frequency-response">Frequency Response</h3>
+<p>The first diagram shows the SPL for one channel (the other is virtually identical, not needing its own diagram). The curve is flat, with some minor rolloff at the low and high extremes. Generally this is a very good curve, given the output transformers.</p>
+<p><img src="images/SPL2.webp" alt="Frequency response, both channels" width="800" height="357" loading="lazy" decoding="async"></p>
+<h3 id="distortion">Distortion</h3>
+<p>The calculated THD at 1kHz is 0.32%, most of which is 2nd order harmonics, and it remains low through 20kHz. Distortion begins to rise below 30Hz, which is expected — the 1615A output transformers are not rated for deep bass. The second channel is virtually identical, not requiring its own diagram.</p>
+<p>In listening I don't notice the low-end distortion as a problem. In fact this is one of the amps I've listened to that has a clean, punchy low end. Generally it's very musical.</p>
+<p><img src="images/DIST.webp" alt="THD vs frequency" width="1525" height="721" loading="lazy" decoding="async"></p>
+<hr>
+<h2 id="was-it-worth-it">Was It Worth It?</h2>
+<p>Overall it was a fair amount of work to make this into an amplifier I enjoy listening to, and some would argue the effort and expense would be better applied to a different amp. Truth be told, I really enjoyed working through this circuit — there is something satisfying about working through the simulation, building it, and having what you then measure on the bench being the same. SPICE allows a wide range of simulation for audio amps, and that's where I spent most of the time and effort. The majority of the expense is in the power and output transformers, which can't be avoided if you want the amp to live up to its full potential.</p>
+<p>At 12.5 watts per channel the 16LS is roughly twice the output power of the K12s, but initially it wasn't nearly as pleasant to listen to — that's why it sat in a box for so long. Now the sound is clean, wide ranging, with nice bass, and a great soundstage. Make no mistake — this is not a Harman Kardon Citation II amplifier, and can't be. But for a reasonably sized room (up to about 300 sqft I would estimate), it is much better than anything I have owned in its price range.</p>
+<p>Currently it's built on a wooden cutting board. I now need to figure out a case for it.</p>
+<hr>
+<h2 id="component-summary">Component Summary</h2>
+<p>For reference, the final component values for the critical circuit points:</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable data table"><table>
+<thead>
+<tr class="header">
+<th>Component</th>
+<th>Value</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Power transformer</td>
+<td>Toroidal, oversized</td>
+<td>Replaced undersized original</td>
+</tr>
+<tr class="even">
+<td>Output transformer</td>
+<td>Hammond 1615A</td>
+<td>5000Ω CT primary, 4Ω/8Ω secondary</td>
+</tr>
+<tr class="odd">
+<td>Screen connection</td>
+<td>40% OT tap, ultralinear</td>
+<td>1kΩ stopper shared per tube pair</td>
+</tr>
+<tr class="even">
+<td>OT secondary tap</td>
+<td>8Ω</td>
+<td>Use with 8Ω nominal speakers</td>
+</tr>
+<tr class="odd">
+<td>Rk (output stage)</td>
+<td>100Ω 10W wirewound</td>
+<td>Shared by all 4 tubes per channel</td>
+</tr>
+<tr class="even">
+<td>Rfb</td>
+<td>1.5kΩ</td>
+<td>6dB global NFB</td>
+</tr>
+<tr class="odd">
+<td>NFB compensation cap</td>
+<td>1.5nF</td>
+<td>Across Rfb</td>
+</tr>
+<tr class="even">
+<td>R1 (tone stage B+ dropper)</td>
+<td>33kΩ 0.5W</td>
+<td>Sets 5670 tone stage operating point</td>
+</tr>
+<tr class="odd">
+<td>C10 (bass pole)</td>
+<td>4.7nF</td>
+<td>68Hz</td>
+</tr>
+<tr class="even">
+<td>C8 (bass shelf)</td>
+<td>1.5nF</td>
+<td>212Hz</td>
+</tr>
+<tr class="odd">
+<td>C9 (treble shelf)</td>
+<td>100pF</td>
+<td>72kHz</td>
+</tr>
+<tr class="even">
+<td>C11 (treble pole)</td>
+<td>470pF</td>
+<td>15.4kHz</td>
+</tr>
+</tbody>
+</table>
+</div><p>A full parts list with quantities and ordering notes is available as a companion document along with the full SPICE models and the KiCad project files if you reach out to me. If you have one of these you would like to donate I'd be happy to pay the shipping.</p>
+<p class="original"><a href="https://medium.com/@costab06/upgrading-the-s-5-electronics-16ls-push-pull-tube-amplifier-58741eaedff0">Originally published on Medium</a>. Republished on the Foundry Advisors website on <time datetime="2026-12-19">December 19, 2026</time>.</p></div></article></main><footer><div class="wrap">© 2026 Foundry Advisors · <a href="/publications/">Publications</a> · <a href="https://github.com/costab06">GitHub</a> · <a href="https://foundryadvisors.substack.com/">Substack</a></div></footer></body></html>

@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Agents &amp; Architecture, Part VI: When Agents Fail: Exceptions, Checkpoints, Safe Defaults, and Observability — Brian Costa | Foundry Advisors</title>
+<meta name="description" content="Implementing checkpoints, failure isolation, safe defaults and operational visibility in agentic systems.">
+<meta name="robots" content="index,follow,max-image-preview:large">
+<link rel="canonical" href="https://foundry-advisors.com/publications/agents-and-architecture-6-agent-failure-observability/">
+<meta property="og:type" content="article"><meta property="og:site_name" content="Foundry Advisors">
+<meta property="og:title" content="Agents &amp; Architecture, Part VI: When Agents Fail: Exceptions, Checkpoints, Safe Defaults, and Observability — Brian Costa"><meta property="og:description" content="Implementing checkpoints, failure isolation, safe defaults and operational visibility in agentic systems."><meta property="og:url" content="https://foundry-advisors.com/publications/agents-and-architecture-6-agent-failure-observability/"><meta property="og:image" content="https://foundry-advisors.com/publications/agents-and-architecture-6-agent-failure-observability/images/cover.webp">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="Agents &amp; Architecture, Part VI: When Agents Fail: Exceptions, Checkpoints, Safe Defaults, and Observability — Brian Costa"><meta name="twitter:description" content="Implementing checkpoints, failure isolation, safe defaults and operational visibility in agentic systems."><meta name="twitter:image" content="https://foundry-advisors.com/publications/agents-and-architecture-6-agent-failure-observability/images/cover.webp">
+<link rel="icon" href="/assets/fa-logo.png" type="image/png"><link rel="stylesheet" href="/publications/publications.css">
+<meta name="author" content="Brian Costa">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "When Agents Fail: Exceptions, Checkpoints, Safe Defaults, and Observability", "description": "Implementing checkpoints, failure isolation, safe defaults and operational visibility in agentic systems.", "author": {"@type": "Person", "name": "Brian Costa", "url": "https://foundry-advisors.com/#experience"}, "publisher": {"@type": "Organization", "name": "Foundry Advisors", "url": "https://foundry-advisors.com/"}, "mainEntityOfPage": "https://foundry-advisors.com/publications/agents-and-architecture-6-agent-failure-observability/", "url": "https://foundry-advisors.com/publications/agents-and-architecture-6-agent-failure-observability/", "image": "https://foundry-advisors.com/publications/agents-and-architecture-6-agent-failure-observability/images/cover.webp", "datePublished": "2026-12-19", "dateModified": "2026-12-19", "articleSection": "AI & software architecture", "isBasedOn": "https://www.linkedin.com/pulse/part-vi-when-agents-fail-exceptions-checkpoints-safe-brian-costa-iezve/"}</script>
+</head><body><header><div class="wrap"><nav aria-label="Main navigation"><a class="brand" href="/"><img class="mark" src="/assets/fa-logo.png" alt="" width="52" height="52"> FOUNDRY ADVISORS</a><div class="links"><a href="/#services">Services</a><a href="/#experience">Experience</a><a href="/#research">Research</a><a href="/publications/" aria-current="page">Publications</a><a href="/#contact">Contact</a></div></nav></div></header><main><article><div class="reading article-head"><a class="back" href="/publications/">← All publications</a><p class="eyebrow">Agents &amp; Architecture · Part VI</p><h1>When Agents Fail: Exceptions, Checkpoints, Safe Defaults, and Observability</h1><p class="subtitle">Implementing checkpoints, failure isolation, safe defaults and operational visibility in agentic systems.</p><p class="byline">By Brian Costa · Originally published on LinkedIn</p></div><div class="reading article-body"><img class="hero-image" src="images/cover.webp" alt="When Agents Fail: Exceptions, Checkpoints, Safe Defaults, and Observability"><h2 id="for-those-joining-mid-series">For Those Joining Mid-Series</h2>
+<p>This installment finishes what Part V started. Part V covered the infrastructure layer: how the system achieves exactly-once semantics using at-least-once delivery and idempotency, and how Redis Streams delivers messages reliably. This installment covers the agent layer: what happens when an individual agent inside the pipeline fails, and how the system tells you about it.</p>
+<hr>
+<h2 id="partial-failure-modes">Partial Failure Modes</h2>
+<h3 id="the-problem-an-agent-fails-mid-pipeline">The Problem: An Agent Fails Mid-Pipeline</h3>
+<p>In a single-process application, a crash is a crash. Everything stops. In a distributed pipeline, failure is surgical. Four analyst agents are running in parallel. One of them — say, the news analyst — gets a malformed response from an LLM API. What happens to the other three? What happens to the pipeline?</p>
+<p>This is the most difficult part of architecting a distributed system. It involves thinking through, and diagramming out, failure scenarios for the loss of every component and every group of components. A system with ten agents generates a lot of scenarios. It also generates a lot of specification requests to the business — "what should it do if...?" The business needs to answer those requests, otherwise engineering carries the liability when something foreseeable fails. Generally the business will quickly tire of having to answer so many questions that feel obvious, but persevere in getting them to specify and sign off anyway. It is grueling, time-consuming work. The alternative is "let's just see what happens." I have never seen that go well.</p>
+<p>The typical answer to partial failure is to run multiple components of each type so if one fails the other takes over. This is significantly harder than it first appears in most cases. It can work well for stateless components like web servers, but almost never works for stateful ones. Often the best one can do is make the failure visible and structure the system so that it limps to a safe and reasonable state. The plane is going down, there isn't any way to stop it — now the task is to save as many souls as possible.</p>
+<p>Visibility is critical. If users are not aware that the system has degraded, their expectation is that nothing is wrong — and any underperformance will be unexpected and intolerable. If users know there is a problem, they implicitly become a human-in-the-loop check on the system's functioning, and that helps a great deal.</p>
+<p>If running redundant components is the chosen course, there is another failure aspect that comes into play — split brain syndrome.</p>
+<h3 id="split-brain-syndrome">Split Brain Syndrome</h3>
+<p>Split brain syndrome is what happens when the components of a distributed system lose the ability to communicate with each other but continue running independently, each believing it is the authoritative instance. Imagine two redundant nodes in a cluster that process trade orders. This is a typical redundancy approach: one is active, one is waiting. In the event of a failure of the first, the second will start processing the trade orders.</p>
+<p>A network partition severs the link between them. Neither node has crashed — both are healthy, both are processing, both believe the other has failed. The second one, believing the primary has failed, begins processing trade orders — as it was designed to do. Now you have two systems independently making decisions about the same account, the same positions, the same capital — with no awareness of what the other is doing. When the network recovers and the two nodes compare notes, the state is irreconcilable. The classic human analogy is a general whose communications are cut off from headquarters: he continues issuing orders, headquarters issues conflicting orders, and both sides execute. In software, the consequence is duplicate trades, inconsistent balances, or two conflicting records of the same event — and no clean way to determine which one is correct. Distributed consensus protocols like Raft and Paxos exist specifically to prevent this: they require a quorum of nodes to agree before any state change is committed, so a partitioned minority cannot proceed unilaterally. But consensus comes with latency and complexity costs, which is why most systems make an explicit choice between availability (keep running, risk split brain) and consistency (stop and wait for quorum). This is the essence of the CAP theorem, and it is not a choice that should be made accidentally.</p>
+<h3 id="checkpoint-and-resume-not-checkpoint-and-restart">Checkpoint and Resume, Not Checkpoint and Restart</h3>
+<p>The first line of defense is LangGraph's PostgreSQL checkpointer. Every node in the pipeline writes its output to the checkpoint store before the graph moves forward:</p>
+<pre class="python"><code>self._pool = AsyncConnectionPool(
+    conninfo=self._settings.postgres_dsn,
+    max_size=self._settings.postgres_pool_max_size,
+    open=False,
+)
+await self._pool.open()
+
+self._saver = AsyncPostgresSaver(self._pool)
+await self._saver.setup()</code></pre>
+<p><code>setup()</code> creates the checkpoint tables — <code>checkpoints</code>, <code>checkpoint_writes</code>, <code>checkpoint_blobs</code> — on first startup. It is idempotent. Call it on every restart; it is safe.</p>
+<p>The <code>thread_id</code> passed to the graph is <code>{ticker}:{date}</code>:</p>
+<pre class="python"><code>thread_id = f"{ticker}:{date}"
+config = {"configurable": {"thread_id": thread_id}}
+result = await graph.ainvoke(initial_state, config=config)</code></pre>
+<p>This is the same key that was used in the Redis idempotency layer in Part V. The same logical event — AAPL on 2025-01-15 — always produces the same <code>thread_id</code>. If the pipeline fails after the researcher debate completes but before the trader node runs, re-delivering the event does not re-run the four analysts and the debate. LangGraph finds the existing checkpoint and resumes from the trader node.</p>
+<p>LangGraph's PostgreSQL checkpointing is largely automatic once you wire it up.</p>
+<p><strong>What the developer does:</strong></p>
+<ol type="1">
+<li>Install <code>langgraph-checkpoint-postgres</code> and <code>psycopg-pool</code></li>
+<li>Create and open an <code>AsyncConnectionPool</code></li>
+<li>Create an <code>AsyncPostgresSaver</code> and call <code>setup()</code> once to create the three tables (<code>checkpoints</code>, <code>checkpoint_writes</code>, <code>checkpoint_blobs</code>)</li>
+<li>Pass the saver as <code>checkpointer=</code> when compiling the graph</li>
+<li>Pass a <code>{"configurable": {"thread_id": "..."}}</code> config on every <code>ainvoke</code> / <code>astream</code> call</li>
+</ol>
+<p>That's it. Everything else is automatic.</p>
+<p><strong>What LangGraph does automatically:</strong></p>
+<p>LangGraph checkpoints at the channel level, not just at node entry/exit:</p>
+<ul>
+<li>Before each node runs, it reads the current checkpoint to get the state the node will receive</li>
+<li>After each node completes, it writes a new checkpoint containing the updated state channels</li>
+</ul>
+<p>Both sides are covered — the state going into a node and the state coming out are both persisted. If the process crashes mid-node, the checkpoint for that node's input exists, so on resume LangGraph re-runs that node from the beginning. Each node therefore needs to be idempotent, since a mid-node crash will re-run part of its execution. If the process crashes after a node completes, that node is skipped on resume — but downstream nodes need to be designed so that a delayed restart (potentially hours later) does not produce time-dependent errors relative to the work that preceded it.</p>
+<p><strong>The nuance — writes vs. checkpoints:</strong></p>
+<p>LangGraph uses two storage mechanisms:</p>
+<ul>
+<li><code>checkpoint_writes</code> — intermediate, pending writes from a node that has started but whose output has not yet been merged into the canonical state</li>
+<li><code>checkpoints</code> — the committed, canonical state after all pending writes are reconciled</li>
+</ul>
+<p>This two-phase approach is what makes resume-not-restart safe. On recovery, LangGraph checks for any pending writes and replays them before moving forward.</p>
+<p><strong>What you do NOT get automatically:</strong></p>
+<ul>
+<li><strong>Cleanup</strong> — checkpoints accumulate indefinitely unless you prune them. LangGraph provides no built-in TTL or compaction. For a system running 500 tickers daily, this matters.</li>
+<li><strong>Schema migrations</strong> — if you change <code>TradingState</code> fields between deployments, existing checkpoints may be incompatible. LangGraph does not handle this.</li>
+<li><strong>Cross-thread queries</strong> — <code>aget_state()</code> requires a specific <code>thread_id</code>. There is no built-in "show me all runs in a failed state" query; you would need to query the <code>checkpoints</code> table directly.</li>
+</ul>
+<p><strong>Bottom line:</strong> For a single pipeline instance, checkpointing is essentially free after the initial setup. The serious operational work is lifecycle management — pruning, schema evolution, and monitoring the tables for growth. That's where the developer earns their salary.</p>
+<h3 id="fail-safe-defaults-when-agents-cannot-parse">Fail-Safe Defaults: When Agents Cannot Parse</h3>
+<p>The second line of defense is what each node does when it cannot parse the LLM's output. This is where the air brake analogy from Part III becomes concrete code.</p>
+<p>Every decision node in the pipeline has the same pattern:</p>
+<pre class="python"><code>try:
+    decision = TraderDecision(**_parse_llm_json(raw))
+except Exception:
+    logger.exception("Failed to parse trader decision; issuing HOLD")
+    decision = TraderDecision(
+        action="hold",
+        ticker=state["ticker"],
+        reasoning="Parsing failure; defaulting to HOLD for safety.",
+        position_size_pct=0.0,
+        confidence=0.0,
+    )</code></pre>
+<p>If the LLM returns something that cannot be parsed — malformed JSON, missing required fields, a hallucinated schema — the node does not crash. It does not produce a garbage output and pass it downstream. It issues a HOLD with zero position size. This is considered the "fail-safe" outcome for this failed node. The pipeline continues. The fund manager receives a HOLD recommendation from the trader. The fund manager's own output, if it also fails to parse, also defaults to HOLD:</p>
+<pre class="python"><code>except Exception:
+    logger.exception("Failed to parse fund manager decision; issuing HOLD")
+    decision = FinalDecision(
+        action="hold",
+        ticker=state["ticker"],
+        position_size_pct=0.0,
+        reasoning="Parsing failure; Fund Manager defaulting to HOLD.",
+    )</code></pre>
+<p>The risk facilitator is more conservative still. A failed parse on the risk assessment does not just produce a neutral output — it blocks the trade entirely:</p>
+<pre class="python"><code>except Exception:
+    logger.exception("Failed to parse risk facilitator verdict; blocking trade")
+    assessment = RiskAssessment(
+        approved=False,
+        risk_level="extreme",
+        adjusted_position_size_pct=0.0,
+        conditions=["Parsing failure — trade blocked for safety."],
+        reasoning="Risk assessment could not be parsed.",
+        debate_rounds_completed=result.rounds_completed,
+    )</code></pre>
+<p>In a trading system, not acting is the safest thing to do when the information cannot be trusted. It may not be the "best" thing to do — but without accurate knowledge, determining what is "best" is not possible. Silently moving into a BUY or a SELL with incomplete information makes a situation potentially worse. You could make the process finer-grained — buy or sell, but reduce the quantity in the face of uncertainty, for instance. This is the kind of functional negotiation that needs to be had with the business and made explicit in the requirements. It is incumbent on the architects and engineers to identify these edge cases, get explicit agreement on the best course of action for each one, and put it in writing.</p>
+<h3 id="graph-topology-as-failure-isolation">Graph Topology as Failure Isolation</h3>
+<p>Monolithic applications fail as a whole unit — there is no partial failure. Distributed applications, including agentic architectures, must deal with it. That is achievable if each component processes its steps in isolation, limiting the blast radius of any failure to the boundaries of that component. If we allow the failure of one component to corrupt the state of another, the problem becomes infinitely harder. LangGraph's graph structure provides natural isolation. The four analyst nodes run in parallel and write to independent fields in TradingState. A failure in one analyst does not block the others. The researcher debate receives whatever reports are available. Downstream nodes check for None before using a report, so a missing report produces a degraded but functional output rather than a crash. Each node writes only to its own fields in the shared state — no shared mutable state, no ability for a failing node to corrupt another, no telephone effect.</p>
+<hr>
+<h2 id="observability-seeing-what-the-system-is-doing">Observability: Seeing What the System Is Doing</h2>
+<h3 id="the-problem-flying-blind">The Problem: Flying Blind</h3>
+<p>A well-architected system has many instruments — logs, metrics, traces. Without them you are flying blind. The TradingAgents research implementation has none of this. That is intentional — the focus of the paper is to validate whether the multi-agent approach produces good investment decisions, not to demonstrate production operability.</p>
+<blockquote>
+<p>Xiao, Y., Sun, E., Luo, D., &amp; Wang, W. (2024). <em>TradingAgents: Multi-Agents LLM Financial Trading Framework</em>. arXiv. <a href="https://arxiv.org/abs/2412.20138">https://arxiv.org/abs/2412.20138</a></p>
+</blockquote>
+<h3 id="structured-logging-throughout">Structured Logging Throughout</h3>
+<p>The first level of instrumentation is structured logging, used throughout the codebase. Every significant action logs at the appropriate level with structured key=value fields. Examples: the fund manager logs the final decision at INFO level; the orchestrator logs cycle start and completion; the checkpointer logs pool readiness; the event bus logs duplicate suppression at DEBUG.</p>
+<pre class="python"><code>logger.info(
+    "FINAL DECISION: %s %s size=%.1f%%",
+    decision.action.upper(),
+    decision.ticker,
+    decision.position_size_pct,
+)</code></pre>
+<p>Using structured logging matters: it is grep-able, parseable by log aggregation tools, and makes it possible to query across thousands of runs coherently. A query such as "show me all HOLD decisions where confidence &lt; 0.3" becomes a log query, not a database query. Writing that volume of data to a relational database would create its own complications.</p>
+<h3 id="the-fastapi-server-as-the-observability-layer">The FastAPI Server as the Observability Layer</h3>
+<p>The system exposes a REST and SSE API that serves as the primary observability interface:</p>
+<pre><code>GET  /api/health                   — liveness probe
+POST /api/runs                     — trigger a pipeline run
+GET  /api/runs                     — list all runs
+GET  /api/runs/{run_id}            — full run detail with all agent reports
+GET  /api/runs/{run_id}/stream     — SSE stream of live pipeline events</code></pre>
+<p>Run IDs are <code>{TICKER}:{YYYY-MM-DD}</code> — the same <code>thread_id</code> used by LangGraph for checkpointing. The same key that ensures idempotency in the event bus and durable resume in the checkpointer is also the handle used to query the state of a run from the outside. A production system would extend this API significantly — authentication, pagination, filtering by status or date range — but the key design is here.</p>
+<h3 id="real-time-pipeline-visibility-via-sse">Real-Time Pipeline Visibility via SSE</h3>
+<p>Server-Sent Events (SSE) is an HTTP mechanism where the client opens a connection and the server pushes a stream of events over it as they occur — no polling, no reconnection logic, no WebSocket handshake complexity. The connection stays open; the server writes to it whenever there is something to say. For a pipeline where work is happening inside several sequential agents over a period of seconds, SSE gives a UI exactly what it needs: real-time progress without having to ask for it.</p>
+<p>As each node completes, the pipeline pushes an event to the SSE stream:</p>
+<pre class="python"><code>async for chunk in graph.astream(state, config, stream_mode="updates"):
+    for node_name, node_output in chunk.items():
+        await entry.push_event({
+            "type": "node_complete",
+            "node": node_name,
+            "data": jsonable_encoder(node_output),
+        })</code></pre>
+<p>Three event types flow through the stream:</p>
+<pre><code>{"type": "node_complete",    "node": "&lt;name&gt;", "data": {&lt;node output&gt;}}
+{"type": "pipeline_complete"}
+{"type": "pipeline_failed",  "error": "&lt;message&gt;"}</code></pre>
+<p>A UI subscribing to this stream sees, in real time: <code>fundamental_analyst complete</code>, <code>sentiment_analyst complete</code>, <code>news_analyst complete</code>, <code>technical_analyst complete</code>, <code>researcher_debate complete</code>, <code>trader complete</code>, <code>risk_debate complete</code>, <code>fund_manager complete</code>. Not a spinner. Not a polling loop. The exact moment each agent finishes, with its output.</p>
+<p>This provides a real-time stream of actionable states that can be used to trigger other notification mechanisms based on timing or occurrence. Querying logs after the fact is useful, but subscribing to a live stream for real-time event correlation is significantly more powerful.</p>
+<h3 id="event-replay-connecting-before-the-pipeline-is-done">Event Replay: Connecting Before the Pipeline Is Done</h3>
+<p>A client connecting to the SSE stream after the pipeline has started — or even after it has finished — does not miss events. The <code>RunStore</code> accumulates every event in an <code>events_log</code>. The SSE generator drains the log before waiting for new events:</p>
+<pre class="python"><code>async def generator():
+    idx = 0
+    async with entry._cond:
+        while True:
+            while idx &lt; len(entry.events_log):
+                yield {"data": json.dumps(entry.events_log[idx])}
+                idx += 1
+            if entry.status in (RunStatus.COMPLETED, RunStatus.FAILED):
+                break
+            await entry._cond.wait()</code></pre>
+<p><code>asyncio.Condition</code> is the synchronization primitive that makes this work. When <code>push_event</code> is called, it notifies all waiting generators. Each generator wakes, drains the log from where it left off, and waits again. A late-connecting client replays everything from the beginning. A client that was connected the whole time gets events as they arrive.</p>
+<p>A monitoring dashboard that refreshes should not lose events. A support engineer connecting mid-run to debug a slow pipeline should see what already happened. The event log is the paper trail for a single run. You can reconstruct this by querying logs after the fact, but it is nowhere near as clean as a durable event log that pushes to consumers in real time.</p>
+<h3 id="the-final-state-from-the-checkpointer">The Final State from the Checkpointer</h3>
+<p>When the pipeline completes, the authoritative final state is retrieved directly from the PostgreSQL checkpoint — not from in-memory state — guaranteeing its durability:</p>
+<pre class="python"><code>snapshot = await graph.aget_state(config)
+final_state = jsonable_encoder(dict(snapshot.values))
+await entry.mark_complete(final_state)</code></pre>
+<p>This is an important detail. <code>graph.astream()</code> returns outputs node by node. But the authoritative record of what the pipeline decided — all four analyst reports, both debate histories, the trader decision, the risk assessment, the final fund manager authorisation — comes from the durable checkpoint. Even if the server process crashes and restarts between completing the pipeline and serving the result, <code>GET /api/runs/{run_id}</code> can retrieve the full state from PostgreSQL.</p>
+<hr>
+<h2 id="completing-the-mast-map">Completing the MAST Map</h2>
+<p>Here is a map of the mechanisms from Parts V and VI back to the full MAST taxonomy from Part IV:</p>
+<ul>
+<li><strong>Specification Issues</strong>: Addressed by clear, narrow agent roles and explicit Pydantic schemas for all inter-agent communication. No natural language passing between agents in the main pipeline — only typed structured documents.</li>
+<li><strong>Inter-Agent Misalignment</strong>: Addressed by the event bus idempotency and delivery guarantees (Part V), the graph topology providing state isolation, and the fact that each agent writes to its own field in TradingState.</li>
+<li><strong>Task Verification</strong>: Addressed by the fail-safe defaults (a parsing failure produces a HOLD, not a silent wrong answer), the checkpoint-based resume (the system knows exactly where it stopped), and the SSE event stream (a human or monitoring system can observe every node completion).</li>
+</ul>
+<p>The issues addressed in Parts V and VI are not LLM model problems. The choice of model has not been mentioned in either installment, and that is deliberate. These are structural, architectural issues that every production distributed system has had to address for the past thirty years. Switching to a better LLM does not fix an architecture that drops events, silently produces wrong outputs, or provides no way to observe what happened. The failures addressed here will occur regardless of which model is doing the reasoning.</p>
+<hr>
+<h2 id="closing-the-series">Closing the Series</h2>
+<p>It has been a long journey from the foreign exchange anecdote in Part I to here. And with all of this, the system is nowhere near complete. Security, authorization and authentication, failures in real market data connectors, a real UI, proper backtesting infrastructure, production monitoring dashboards, and the full operational processing chain are all left as exercises. Recall that the Knight Capital fiasco was, at its root, a failure of process — most but not all servers received the new software version, and that miscommunication directly contributed to the failure scenario. Even correct software, deployed incorrectly, can be catastrophic.</p>
+<p>This series focused on the pipeline. Not to deliver a finished product, but to demonstrate that the gap between "it works on my laptop" and "I can trust this with real capital" is not a gap you close by upgrading your model. It is a gap you close by thinking like a distributed systems engineer.</p>
+<p>More and more people are building production systems with the help of AI coding assistants. In my opinion, the analogy is that more and more people are rewiring the electrical systems in the houses where they and their families sleep. My concern is that engineers who are properly trained in this area are not always present to help prevent the house fires that will otherwise result. Please be careful.</p>
+<p>I hope this series has been useful and prevents at least one preventable failure.</p>
+<p>The full code is available on GitHub: <a href="https://github.com/costab06/RobustInvestmentAgent">https://github.com/costab06/RobustInvestmentAgent</a></p>
+<p>And yes, that image at the top of the article is the risk facilitator's fail-safe exception block — the code that runs when the risk assessment cannot be parsed and the system has to make a decision with no information. It blocks the trade, sets <code>risk_level="extreme"</code>, and moves on.</p>
+<h3 id="the-full-series">The Full Series</h3>
+<p><a href="/publications/agents-and-architecture-6-agent-failure-observability/">Part VI - When Agents Fail: Exceptions, Checkpoints, Safe Defaults, and Observability</a></p>
+<p><a href="/publications/agents-and-architecture-5-infrastructure-layer/">Part V - Building It Right: The Infrastructure Layer</a></p>
+<p><a href="/publications/agents-and-architecture-4-agentic-systems-fail/">Part IV - What the Research Says About How Agentic Systems Fail: What the Research Says About How Agentic Systems Fail</a></p>
+<p><a href="/publications/agents-and-architecture-3-distributed-computing-concepts/">Part III - Words Matter: Understanding Distributed Computing Concepts</a></p>
+<p><a href="/publications/agents-and-architecture-2-trading-agents/">Part II - From Research to Production: Why Your Trading Agents Aren't Ready Yet</a></p>
+<hr>
+<p>#SoftwareEngineering #DistributedSystems #AI #AgenticAI #TechLeadership #SoftwareArchitecture #FinTech</p>
+<p class="original"><a href="https://www.linkedin.com/pulse/part-vi-when-agents-fail-exceptions-checkpoints-safe-brian-costa-iezve/">Originally published on LinkedIn</a>. Republished on the Foundry Advisors website on <time datetime="2026-12-19">December 19, 2026</time>.</p><nav class="series-nav" aria-label="Series navigation"><a href="/publications/agents-and-architecture-5-infrastructure-layer/">← Part V: Building It Right: The Infrastructure Layer</a></nav></div></article></main><footer><div class="wrap">© 2026 Foundry Advisors · <a href="/publications/">Publications</a> · <a href="https://github.com/costab06">GitHub</a> · <a href="https://foundryadvisors.substack.com/">Substack</a></div></footer></body></html>

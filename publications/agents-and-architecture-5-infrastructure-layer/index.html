@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Agents &amp; Architecture, Part V: Building It Right: The Infrastructure Layer — Brian Costa | Foundry Advisors</title>
+<meta name="description" content="A practical implementation of durable agent messaging, idempotency, retries and dead-letter queues.">
+<meta name="robots" content="index,follow,max-image-preview:large">
+<link rel="canonical" href="https://foundry-advisors.com/publications/agents-and-architecture-5-infrastructure-layer/">
+<meta property="og:type" content="article"><meta property="og:site_name" content="Foundry Advisors">
+<meta property="og:title" content="Agents &amp; Architecture, Part V: Building It Right: The Infrastructure Layer — Brian Costa"><meta property="og:description" content="A practical implementation of durable agent messaging, idempotency, retries and dead-letter queues."><meta property="og:url" content="https://foundry-advisors.com/publications/agents-and-architecture-5-infrastructure-layer/"><meta property="og:image" content="https://foundry-advisors.com/publications/agents-and-architecture-5-infrastructure-layer/images/cover.webp">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="Agents &amp; Architecture, Part V: Building It Right: The Infrastructure Layer — Brian Costa"><meta name="twitter:description" content="A practical implementation of durable agent messaging, idempotency, retries and dead-letter queues."><meta name="twitter:image" content="https://foundry-advisors.com/publications/agents-and-architecture-5-infrastructure-layer/images/cover.webp">
+<link rel="icon" href="/assets/fa-logo.png" type="image/png"><link rel="stylesheet" href="/publications/publications.css">
+<meta name="author" content="Brian Costa">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "Building It Right: The Infrastructure Layer", "description": "A practical implementation of durable agent messaging, idempotency, retries and dead-letter queues.", "author": {"@type": "Person", "name": "Brian Costa", "url": "https://foundry-advisors.com/#experience"}, "publisher": {"@type": "Organization", "name": "Foundry Advisors", "url": "https://foundry-advisors.com/"}, "mainEntityOfPage": "https://foundry-advisors.com/publications/agents-and-architecture-5-infrastructure-layer/", "url": "https://foundry-advisors.com/publications/agents-and-architecture-5-infrastructure-layer/", "image": "https://foundry-advisors.com/publications/agents-and-architecture-5-infrastructure-layer/images/cover.webp", "datePublished": "2026-12-19", "dateModified": "2026-12-19", "articleSection": "AI & software architecture", "isBasedOn": "https://www.linkedin.com/pulse/part-v-building-right-infrastructure-layer-brian-costa-cszje/"}</script>
+</head><body><header><div class="wrap"><nav aria-label="Main navigation"><a class="brand" href="/"><img class="mark" src="/assets/fa-logo.png" alt="" width="52" height="52"> FOUNDRY ADVISORS</a><div class="links"><a href="/#services">Services</a><a href="/#experience">Experience</a><a href="/#research">Research</a><a href="/publications/" aria-current="page">Publications</a><a href="/#contact">Contact</a></div></nav></div></header><main><article><div class="reading article-head"><a class="back" href="/publications/">← All publications</a><p class="eyebrow">Agents &amp; Architecture · Part V</p><h1>Building It Right: The Infrastructure Layer</h1><p class="subtitle">A practical implementation of durable agent messaging, idempotency, retries and dead-letter queues.</p><p class="byline">By Brian Costa · Originally published on LinkedIn</p></div><div class="reading article-body"><img class="hero-image" src="images/cover.webp" alt="Building It Right: The Infrastructure Layer"><h2 id="for-those-joining-mid-series">For Those Joining Mid-Series</h2>
+<p>This is Part V of a series on building robust, production-grade agentic systems. Here is the short version of what came before.</p>
+<p>In Part I, I argued that "just use agents" doesn't make the hard problems of distributed computing disappear — and walked through a foreign exchange trading disaster that proved the point. In Part II, we surveyed the TradingAgents paper and its open source implementation: a well-built research system that answers "do these agents make good decisions?" but not "how do you run this reliably in production?" In Part III, we established the vocabulary — idempotency, message delivery guarantees, partial failure modes, and observability. In Part IV, we surveyed the research on how multi-agent LLM systems actually fail, anchored by the MAST taxonomy from Cemri et al. (2025).</p>
+<p>Now we build.</p>
+<p>The system described in this and the following installment is available in full at <a href="https://github.com/costab06/RobustInvestmentAgent">https://github.com/costab06/RobustInvestmentAgent</a>. It is an implementation of the TradingAgents architecture, built explicitly to address the failure modes we have spent four articles cataloguing. The code is open source. Read it, run it, break it.</p>
+<hr>
+<h2 id="what-we-built-and-why">What We Built and Why</h2>
+<p>The system implements the multi-agent investment pipeline from the TradingAgents paper — four parallel analysts, bullish/bearish researcher debate, trader, three-way risk debate, fund manager — but wraps it in infrastructure designed to survive real-world conditions.</p>
+<blockquote>
+<p>Xiao, Y., Sun, E., Luo, D., &amp; Wang, W. (2024). <em>TradingAgents: Multi-Agents LLM Financial Trading Framework</em>. arXiv. <a href="https://arxiv.org/abs/2412.20138">https://arxiv.org/abs/2412.20138</a></p>
+</blockquote>
+<p>The core technology choices are:</p>
+<ul>
+<li><strong>Redis Streams</strong> as the message bus — durable, ordered, consumer-group-aware</li>
+<li><strong>PostgreSQL</strong> for LangGraph checkpoint persistence</li>
+<li><strong>LangGraph</strong> for the agent pipeline itself</li>
+<li><strong>FastAPI</strong> for a REST/SSE server layer so a UI can observe the system in real time</li>
+</ul>
+<p>Redis Streams was chosen over heavier alternatives like Kafka because the operational overhead of running Kafka is not justified at this scale — Redis is already present in most Python service stacks, and Streams provides consumer groups, PEL tracking, and durable delivery without a separate cluster. PostgreSQL is the natural fit for LangGraph's built-in persistence layer and the most widely understood database in production engineering, which matters for operability. LangGraph provides the agent graph execution model with built-in support for interrupts and resumption — exactly what checkpoint-based partial failure recovery requires. FastAPI's async-native design pairs cleanly with Redis Streams' async operations and supports SSE without additional infrastructure.</p>
+<p>This installment covers how the system addresses <strong>idempotency</strong> and <strong>message delivery guarantees</strong> — two of the four distributed computing concepts from Part III. The remaining two — partial failure modes and observability — are covered in Part VI.</p>
+<hr>
+<h2 id="idempotency-the-deterministic-event-id">Idempotency: The Deterministic Event ID</h2>
+<p>Recall from Part III: an operation is idempotent if performing it multiple times produces the same result as performing it once. In a messaging system, this means: if the same market data event is delivered twice, the pipeline runs once.</p>
+<p>The first mechanism is the <code>DataEvent</code> model. Every piece of data entering the system is wrapped in a <code>DataEvent</code>, and every <code>DataEvent</code> carries an <code>event_id</code> computed deterministically from its content:</p>
+<pre class="python"><code>content = ":".join([
+    str(data.get("source", "")),
+    str(data.get("data_timestamp", "")),
+    json.dumps(data.get("payload", {}), sort_keys=True, default=str),
+])
+data["event_id"] = hashlib.sha256(content.encode()).hexdigest()</code></pre>
+<p>The <code>event_id</code> is a SHA-256 hash of the source, the timestamp of the underlying data, and the payload. The same logical event — the same market data for the same asset at the same moment — always produces the same <code>event_id</code>, regardless of how many times it is re-published or by whom.</p>
+<p>This is not just a convenience. It is the foundation of the entire idempotency guarantee. If a network hiccup causes a market data feed to publish the same event twice, both deliveries carry identical <code>event_id</code> values. The system can tell them apart from genuinely new events.</p>
+<p>The second mechanism is the idempotency check in the <code>EventBus</code>. Before processing any event, the system checks Redis for a key named <code>processed:{event_id}</code>:</p>
+<pre class="python"><code>idem_key = f"processed:{event_id}"
+if await self._redis.exists(idem_key):
+    logger.debug("Duplicate event_id=%s — skipping", event.event_id)
+    await self._redis.xack(stream, group, msg_id)
+    return</code></pre>
+<p>If the key exists, the event has already been successfully processed. The message is acknowledged and discarded without re-running the pipeline. After successful processing, the key is written with a 24-hour TTL:</p>
+<pre class="python"><code>await self._redis.setex(idem_key, self._settings.idempotency_ttl_seconds, "1")</code></pre>
+<p>Twenty-four hours is a practical choice for a daily trading cycle — long enough to cover any reasonable replay window, short enough not to accumulate indefinitely.</p>
+<p>A natural question arises: doesn't storing every processed hash mean the deduplication set grows forever? And since SHA-256 hashes are not monotonically increasing, how does the system efficiently check whether a given hash has already been seen — binary search of an ordered list (O(n log n)), a hash set (O(1)), something else?</p>
+<p>The answer is O(1), and the keys don't need to live forever. Redis stores keys in a hash table. <code>EXISTS processed:{event_id}</code> is a dictionary lookup — O(1) average case, regardless of how many keys exist. No ordered scan, no binary search. The hash of the <code>event_id</code> becomes the hash table key directly.</p>
+<p>The 24-hour TTL solves the "keep forever" problem. After 24 hours, Redis evicts the key automatically. The system only needs to remember events that could plausibly be re-delivered — the practical replay window. For a daily trading cycle, 24 hours covers any reasonable infrastructure recovery scenario. A payment processing system might choose 7 or 30 days. The TTL is a configuration value, not a constant.</p>
+<p>The trade-off is explicit: if the same event is re-delivered after 24 hours, it will be reprocessed. This is a deliberate design choice, not an oversight.</p>
+<p>There is also a second layer of protection that makes this more robust. LangGraph's <code>thread_id</code> is set to <code>event_id</code>, tying the pipeline checkpointing in PostgreSQL directly to the event and its progression. Even if the Redis TTL expires and the event re-delivers, LangGraph checks PostgreSQL and resumes from the last completed node rather than starting from scratch. A post-TTL re-delivery is not a full re-run — it is a resume. The two layers together — Redis for fast deduplication within the replay window, PostgreSQL for durable checkpoint recovery beyond it — mean the system handles a range of edge-case delivery scenarios gracefully.</p>
+<hr>
+<h2 id="message-delivery-guarantees-at-least-once-with-teeth">Message Delivery Guarantees: At-Least-Once with Teeth</h2>
+<p>As discussed in Part III, most serious messaging infrastructure uses at-least-once delivery — the message will arrive, but possibly more than once. The system is built on this model, using Redis Streams with consumer groups.</p>
+<p>Redis Streams maintains a <strong>Pending Entry List (PEL)</strong> for each consumer group. When a message is delivered to a consumer, it enters the PEL. It stays there until the consumer explicitly acknowledges it with <code>XACK</code>. If the consumer crashes before acknowledging, the message remains in the PEL — unacknowledged, waiting to be reclaimed.</p>
+<p>This is the at-least-once guarantee in mechanical terms. The message will not be lost. It will be delivered again. Any side effects the consumer performs before sending acknowledgement will be re-executed on redelivery — which is exactly why the idempotency layer exists.</p>
+<p>The <code>EventBus</code> subscribes to a stream with <code>XREADGROUP</code>, using <code>"&gt;"</code> to indicate it only wants messages not yet delivered to this consumer group:</p>
+<pre class="python"><code>results = await self._redis.xreadgroup(
+    groupname=group,
+    consumername=consumer,
+    streams={stream: "&gt;"},
+    count=10,
+    block=5_000,
+)</code></pre>
+<p><code>block=5_000</code> means the call waits up to 5 seconds for new messages, then returns — keeping the loop responsive to the shutdown signal.</p>
+<h3 id="a-note-on-message-ordering">A Note on Message Ordering</h3>
+<p>Not all message queues guarantee message order. Typically every message carries a monotonically increasing ID that can be used to enforce order — but knowing you need to worry about this is important, as is knowing what to do when the data structure holding that value overflows and resets to zero.</p>
+<p>The content hash used for idempotency cannot serve as an ordering key — it is not monotonically increasing, and that is intentional. The hash provides idempotency guarantees that a sequence number cannot, but at the expense of needing a separate mechanism to enforce ordering if the message bus does not provide it natively.</p>
+<p>Why not use timestamps? When events arrive from multiple sources — market data and trade events separately — they can carry identical timestamps, making processing order undefined. Redis Streams solves this by assigning each message a server-generated ID in the format <code>&lt;milliseconds&gt;-&lt;sequence&gt;</code>, monotonically increasing per stream. Ordering becomes a property of the infrastructure rather than something the application has to manage.</p>
+<h3 id="retry-policy">Retry Policy</h3>
+<p>When a handler fails — an LLM call times out, a downstream service is unavailable — the system does not simply drop the message or retry indefinitely. It re-publishes the event with an incremented <code>retry_count</code> and acknowledges the original, then retries up to <code>max_retries</code> attempts:</p>
+<pre class="python"><code>event.retry_count += 1
+await self.publish(stream, event)
+await self._redis.xack(stream, group, msg_id)</code></pre>
+<p>On re-delivery, the retry gate checks the count:</p>
+<pre class="python"><code>if event.retry_count &gt;= self._settings.max_retries:
+    await self._send_event_to_dlq(event, "MaxRetriesExceeded", consumer, stream)
+    await self._redis.xack(stream, group, msg_id)
+    return</code></pre>
+<p>This is a deliberate design. The event is not silently dropped and it does not spin forever. It gets a defined number of attempts, then is routed to the Dead Letter Queue for inspection.</p>
+<h3 id="the-dead-letter-queue">The Dead Letter Queue</h3>
+<p>The DLQ is a Redis Stream (<code>stream:dlq</code>) where events that cannot be processed end up. Every DLQ entry is a <code>DLQEvent</code> — a wrapper that records the original event, the error, the consumer that was handling it, and the timestamp of failure:</p>
+<pre class="python"><code>class DLQEvent(BaseModel):
+    original_event: DataEvent
+    error: str
+    failed_at: datetime
+    consumer: str
+    stream: str</code></pre>
+<p>Nothing is silently discarded. If an event fails deserialization, it goes to the DLQ. If it exceeds max retries, it goes to the DLQ. The DLQ is the paper trail. It is how, at 2am on a Tuesday, you find out what the system could not process and why.</p>
+<p>This should cause a red flashing light in the minds of those who have been here before. Anything that grows indefinitely will eventually consume all resources and cause a catastrophic event. So in addition to having a Dead Letter Queue, or any appending log, there needs to be a process that culls those indefinitely growing items. How the DLQ is culled is application-specific. The answer depends on whether the failures are expected to be self-correcting — worth retrying after a delay — or require human judgment before re-dispatch.</p>
+<h3 id="dead-consumer-recovery">Dead Consumer Recovery</h3>
+<p>The last piece of the delivery guarantee is handling the case where a consumer process crashes mid-flight — after receiving a message but before acknowledging it. Those messages sit in the PEL indefinitely, assigned to a consumer that no longer exists.</p>
+<p>Every 30 seconds, the <code>EventBus</code> runs <code>XAUTOCLAIM</code> — a Redis command that scans the PEL for messages that have been pending longer than <code>min_idle_time_ms</code> and reassigns them to the current consumer:</p>
+<pre class="python"><code>next_cursor, messages, _ = await self._redis.xautoclaim(
+    stream, group, consumer,
+    min_idle_time=self._settings.min_idle_time_ms,
+    start_id=cursor,
+    count=10,
+)</code></pre>
+<p>A message that was in-flight when a consumer died will be reclaimed and reprocessed within 30 seconds. This is the automated equivalent of the operations team manually restarting a crashed process — except it happens without anyone being paged at 2am.</p>
+<p>Keep in mind that in some environments, or some applications, 30 seconds is too long. In some environments it would be a bad thing to process an event 30 seconds after it arrived. How to handle these edge cases is application-specific, and is rarely called out in the functional specification that engineers are initially given. The onus falls to the architects and engineers to think through these scenarios during design, make a list, and get explicit sign-off on how to handle them — not after the system goes to production and has a catastrophic event.</p>
+<hr>
+<h2 id="what-this-addresses">What This Addresses</h2>
+<p>Mapping back to the MAST taxonomy from Part IV: the mechanisms above directly address <strong>Inter-Agent Misalignment</strong> failures caused by duplicate events and lost messages, and provide the operational foundation that makes <strong>Specification Issues</strong> detectable rather than silent. <strong>Task Verification</strong> — ensuring the pipeline confirms that work is complete and correct before passing results downstream — is covered in Part VI alongside partial failure handling and observability.</p>
+<p>In Part VI, we cover what happens when an individual agent fails mid-pipeline, how the system checkpoints and resumes rather than restarting from scratch, and how to make all of this visible to the people operating it.</p>
+<h3 id="the-full-series">The Full Series</h3>
+<p><a href="/publications/agents-and-architecture-6-agent-failure-observability/">Part VI - When Agents Fail: Exceptions, Checkpoints, Safe Defaults, and Observability</a></p>
+<p><a href="/publications/agents-and-architecture-5-infrastructure-layer/">Part V - Building It Right: The Infrastructure Layer</a></p>
+<p><a href="/publications/agents-and-architecture-4-agentic-systems-fail/">Part IV - What the Research Says About How Agentic Systems Fail: What the Research Says About How Agentic Systems Fail</a></p>
+<p><a href="/publications/agents-and-architecture-3-distributed-computing-concepts/">Part III - Words Matter: Understanding Distributed Computing Concepts</a></p>
+<p><a href="/publications/agents-and-architecture-2-trading-agents/">Part II - From Research to Production: Why Your Trading Agents Aren't Ready Yet</a></p>
+<p><a href="/publications/agents-and-architecture-1-agents-architecture-hard-problems/">Part I - Agents and Architecture: The Hard Problems Don't Go Away</a></p>
+<hr>
+<p>#SoftwareEngineering #DistributedSystems #AI #AgenticAI #TechLeadership #SoftwareArchitecture #FinTech</p>
+<p class="original"><a href="https://www.linkedin.com/pulse/part-v-building-right-infrastructure-layer-brian-costa-cszje/">Originally published on LinkedIn</a>. Republished on the Foundry Advisors website on <time datetime="2026-12-19">December 19, 2026</time>.</p><nav class="series-nav" aria-label="Series navigation"><a href="/publications/agents-and-architecture-4-agentic-systems-fail/">← Part IV: What the Research Says About How Agentic Systems Fail</a><a href="/publications/agents-and-architecture-6-agent-failure-observability/">Part VI: When Agents Fail: Exceptions, Checkpoints, Safe Defaults, and Observability →</a></nav></div></article></main><footer><div class="wrap">© 2026 Foundry Advisors · <a href="/publications/">Publications</a> · <a href="https://github.com/costab06">GitHub</a> · <a href="https://foundryadvisors.substack.com/">Substack</a></div></footer></body></html>
